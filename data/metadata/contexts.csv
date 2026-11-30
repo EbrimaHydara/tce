@@ -1,0 +1,1 @@
+context_id,target_id,condition,donor_target_id,donor_source_id,before_start_sec,before_end_sec,after_start_sec,after_end_sec,before_clip_path,after_clip_path,before_duration_sec,after_duration_sec,assignment_method,assignment_seed,validated

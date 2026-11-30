@@ -1,0 +1,1 @@
+"""Reproducible TCE diagram generation."""

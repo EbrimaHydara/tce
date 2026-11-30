@@ -1,0 +1,11 @@
+{
+  "name": "InternVL2_5-2B",
+  "model_id": "OpenGVLab/InternVL2_5-2B",
+  "role": "evaluator",
+  "family": "internvl",
+  "revision": null,
+  "local_path": "models/evaluators/internvl/checkpoint",
+  "quantization": "none",
+  "precision": null,
+  "downloaded": false
+}

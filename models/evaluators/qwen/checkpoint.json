@@ -1,0 +1,11 @@
+{
+  "name": "Qwen2.5-VL-7B-Instruct-AWQ",
+  "model_id": "Qwen/Qwen2.5-VL-7B-Instruct-AWQ",
+  "role": "evaluator",
+  "family": "qwen",
+  "revision": null,
+  "local_path": "models/evaluators/qwen/checkpoint",
+  "quantization": "awq",
+  "precision": null,
+  "downloaded": false
+}

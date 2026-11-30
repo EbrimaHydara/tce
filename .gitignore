@@ -1,0 +1,73 @@
+# Python caches / build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Local environments
+.venv/
+venv/
+env/
+.env/
+conda-meta/
+
+# Secrets / local overrides
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+.local/
+
+# Logs / temp
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.swp
+*.swo
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Raw/large UCA/UCF-Crime video content.
+# Keep annotations/metadata/provenance commit-eligible.
+data/dataset/uca/**/*.mp4
+data/dataset/uca/**/*.avi
+data/dataset/uca/**/*.mkv
+data/dataset/uca/**/*.mov
+data/dataset/uca/**/*.mpeg
+data/dataset/uca/**/*.mpg
+data/dataset/uca/**/*.m4v
+data/dataset/uca/**/*.webm
+
+# Derived video clips
+data/clips/
+
+# Model checkpoints
+models/**/checkpoint/*
+!models/**/checkpoint/.gitkeep
+
+# Common model weight formats
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.gguf
+
+# Hugging Face / accelerator caches if created inside repo
+.huggingface/
+hf_cache/
+wandb/
