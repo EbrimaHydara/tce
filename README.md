@@ -46,20 +46,27 @@ Scientific frame selection is model-independent. Model-specific preprocessing re
 
 The final benchmark version must correspond to one frozen configuration and Git commit.
 
-## Data-pipeline implementation status (Phases 4–10)
+## Implementation status (Phases 4–12)
 
-The repository implements the complete pre-benchmark data workflow:
+The repository implements the complete pre-benchmark data workflow and evaluator benchmark layer:
 
 - anomalous-only `sources.csv` construction with real video probing;
 - deterministic one-target-per-source candidate selection and target clips;
 - persisted RTC and seeded cyclic ITC context clips/provenance;
-- deterministic structured Mistral distractor generation with checkpoint provenance;
-- explicit human review boundary for target suitability and two controlled alternative-description distractors;
+- deterministic structured Mistral controlled-alternative generation with checkpoint provenance;
+- explicit human review and approved/edited final distractors;
 - balanced fixed A/B/C trials and canonical frame sampling;
-- automated validation, trial freeze, resumability, `--force`, `--dry-run`, `--from-stage`, and `--until-stage`.
+- automated validation, trial freeze, resumability, `--force`, `--dry-run`, `--from-stage`, and `--until-stage`;
+- Qwen2.5-VL-AWQ, InternVL2.5-2B, and native LLaVA-NeXT-Video evaluator adapters;
+- deterministic `tce experiments benchmark --samples N` execution with raw runtime/VRAM/failure records and projected-runtime summaries.
 
-The workflow intentionally **does not auto-approve Phase 8**. `tce data process` stops at `human-validation` until selected targets and final distractors have been reviewed. Approved/edited human material is protected from later automatic generator reruns.
+Evaluator checkpoints are local and revision-pinned through each model directory's `checkpoint.json`; benchmark execution refuses unpinned or incomplete checkpoints. The selected `lmms-lab/LLaVA-NeXT-Video-7B-32K` checkpoint uses the official native LLaVA-NeXT inference package. Qwen AWQ additionally requires a compatible AWQ runtime in the TCE environment. Qwen retains every canonical frame with a fixed 50176..100352 pixel/frame processor range across TO/RTC/ITC; InternVL keeps its official 448×448 video-frame preprocessing and requires FlashAttention2 for the 32-frame RTC/ITC workload on the 16 GB TCE GPU. Native LLaVA also uses FlashAttention2 and one explicit NF4 bitsandbytes quantization configuration.
 
-The video pipeline requires `ffmpeg` and `ffprobe` on `PATH`. They are system executables rather than Python packages.
+The video pipeline requires `ffmpeg` and `ffprobe` on `PATH`. They are system executables rather than Python packages. Model weights remain Git-ignored.
 
-Mistral weights remain Git-ignored. Before distractor generation, place the frozen local checkpoint under `models/generators/mistral/checkpoint/`, set the exact checkpoint `revision` in `models/generators/mistral/checkpoint.json`, and set `downloaded` to `true`.
+## Phase 11 runtime compatibility (v5)
+
+- The frozen PyTorch runtime remains `torch 2.5.1+cu121`. Qwen FlashAttention2 is pinned to `flash-attn 2.7.4.post1`; FlashAttention 2.8.3 uses `torch.library.wrap_triton`, which is unavailable in PyTorch 2.5.1.
+- LLaVA-NeXT-Video-7B-32K remains the selected LLaVA family checkpoint. Its pinned native Mistral `generate()` path does not propagate the video modality into multimodal preparation, so TCE explicitly prepares the canonical frames with `modalities=["video"]` and then runs the parent Mistral generator on the resulting embeddings. No frames are removed or substituted.
+- InternVL is unchanged. Because FlashAttention is an environment-wide dependency, rerun the 1-target InternVL smoke test after the FlashAttention pin before declaring the three-model runtime gate complete.
+\n\nPhase-11 runtime freeze: LLaVA generation now passes an explicit attention mask and pad token for the single-example unpadded benchmark path, eliminating GenerationMixin masking warnings without altering inputs.\n

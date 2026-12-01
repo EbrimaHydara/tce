@@ -20,7 +20,7 @@ def register_parser(subparsers: argparse._SubParsersAction) -> argparse.Argument
     benchmark_parser.add_argument("--dry-run", action="store_true")
     benchmark_parser.add_argument("--config", type=Path, default=Path("configs/tce.yaml"))
     benchmark_parser.add_argument("--verbose", action="store_true")
-    benchmark_parser.set_defaults(_handler=_benchmark_not_implemented)
+    benchmark_parser.set_defaults(_handler=_benchmark)
 
     run_parser = exp_subparsers.add_parser("run", help="Run/resume frozen evaluator inference.")
     run_parser.add_argument("--model", default=None, help="Evaluator name; omit for all evaluators.")
@@ -45,13 +45,36 @@ def _print_help(parser: argparse.ArgumentParser) -> int:
     return 0
 
 
-def _benchmark_not_implemented(_args: argparse.Namespace) -> int:
-    raise NotImplementedError("Benchmark execution is implemented in Phase 12; the Phase 2 CLI shell is active.")
+def _benchmark(args: argparse.Namespace) -> int:
+    from experiments.benchmark import run_benchmark
+
+    result = run_benchmark(
+        samples=args.samples,
+        model=args.model,
+        force=args.force,
+        dry_run=args.dry_run,
+        config_path=args.config,
+        verbose=args.verbose,
+    )
+    if result.dry_run:
+        print(
+            f"[dry-run] benchmark {result.benchmark_id}: "
+            f"{result.target_sample_count} targets × {len(result.models)} model(s)"
+        )
+        return 0
+    print(
+        f"[done] benchmark {result.benchmark_id}: "
+        f"{result.attempted_rows} rows; {result.success_rows} success; "
+        f"{result.failure_rows} failure"
+    )
+    print(f"  raw     : {result.raw_path}")
+    print(f"  summary : {result.summary_path}")
+    return 0
 
 
 def _run_not_implemented(_args: argparse.Namespace) -> int:
-    raise NotImplementedError("Full experiment execution is implemented in Phase 15; the Phase 2 CLI shell is active.")
+    raise NotImplementedError("Full experiment execution is implemented in Phase 15.")
 
 
 def _report_not_implemented(_args: argparse.Namespace) -> int:
-    raise NotImplementedError("Reporting execution is implemented in Phase 14; the Phase 2 CLI shell is active.")
+    raise NotImplementedError("Reporting execution is implemented in Phase 14.")

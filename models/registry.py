@@ -1,4 +1,4 @@
-"""Central model registry."""
+"""Central model registry for TCE generators and evaluators."""
 
 from __future__ import annotations
 
@@ -6,10 +6,17 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from data.processes.dataset import DatasetError, load_config
+from models.evaluators.internvl.model import InternVLEvaluator
+from models.evaluators.llava.model import LlavaEvaluator
+from models.evaluators.qwen.model import QwenEvaluator
 from models.generators.mistral.model import MistralDistractorGenerator
 
 GENERATORS = {"mistral": MistralDistractorGenerator}
-EVALUATORS: dict[str, type] = {}  # populated in Phase 11
+EVALUATORS = {
+    "qwen": QwenEvaluator,
+    "internvl": InternVLEvaluator,
+    "llava": LlavaEvaluator,
+}
 
 
 def get_generator(
@@ -24,7 +31,26 @@ def get_generator(
     return GENERATORS[key](config or load_config(config_path))
 
 
-def get_evaluator(name: str, **_kwargs):
-    raise NotImplementedError(
-        f"Evaluator '{name}' adapters are implemented in Phase 11; generator registry is active."
-    )
+def get_evaluator(
+    name: str,
+    *,
+    config: Mapping[str, Any] | None = None,
+    config_path: str | Path = "configs/tce.yaml",
+):
+    key = name.lower().strip()
+    if key not in EVALUATORS:
+        raise DatasetError(f"Unknown evaluator: {name}. Available: {sorted(EVALUATORS)}")
+    return EVALUATORS[key](config or load_config(config_path), config_path=config_path)
+
+
+def evaluator_names() -> tuple[str, ...]:
+    return tuple(EVALUATORS)
+
+
+__all__ = [
+    "GENERATORS",
+    "EVALUATORS",
+    "get_generator",
+    "get_evaluator",
+    "evaluator_names",
+]

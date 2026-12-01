@@ -972,9 +972,12 @@ Checkpoint:
 Qwen/Qwen2.5-VL-7B-Instruct-AWQ
 ```
 
+TCE benchmark candidate preprocessing retains every canonical frame and uses the same fixed `50176..100352` pixel/frame Qwen processor bounds for TO, RTC, and ITC. The reduced per-frame ceiling keeps 32-frame RTC/ITC memory near the successful 16-frame TO budget without changing Phase-9 frame identity.
+
 Responsibilities:
 
-- load AWQ checkpoint;
+- load the local revision-pinned AWQ checkpoint through Transformers;
+- require a compatible AWQ runtime in the TCE environment;
 - convert canonical TCE frames to Qwen input;
 - apply the standardized exam prompt;
 - run deterministic inference;
@@ -988,6 +991,8 @@ Checkpoint:
 ```text
 OpenGVLab/InternVL2_5-2B
 ```
+
+InternVL keeps one 448×448 tile per canonical video frame. For the 32-frame RTC/ITC workload on the 16 GB development GPU, the Phase-12 benchmark candidate requires FlashAttention2; an eager-attention smoke test is considered an invalid runtime candidate after observed OOM rather than a reason to drop canonical frames.
 
 Responsibilities:
 
@@ -1006,9 +1011,12 @@ Checkpoint:
 lmms-lab/LLaVA-NeXT-Video-7B
 ```
 
+The selected checkpoint remains the native lmms-lab checkpoint. The native `llava_llama` selector is an implementation detail used to select the Vicuna/Llama LLaVA class; it does not change checkpoint identity. Under Transformers 4.49 the adapter supplies one explicit NF4 bitsandbytes `quantization_config` rather than the native builder's conflicting legacy 4-bit flag path, and enables FlashAttention2. Video frames are passed through the vision processor's direct video preprocessing path rather than an any-resolution multi-image path.
+
 Responsibilities:
 
-- load model with configured 4-bit mode if required;
+- load the selected `lmms-lab/LLaVA-NeXT-Video-7B-32K` checkpoint through the official native LLaVA-NeXT package;
+- use configured bitsandbytes 4-bit loading;
 - implement LLaVA-NeXT-Video frame/video-token preprocessing;
 - consume canonical TCE frames;
 - apply exam prompt/template;
@@ -1537,16 +1545,26 @@ models:
       model_id: "Qwen/Qwen2.5-VL-7B-Instruct-AWQ"
       checkpoint_path: "models/evaluators/qwen/checkpoint"
       quantization: "awq"
+      backend: "transformers_qwen2_5_vl"
+      min_pixels: 50176
+      max_pixels: 100352
 
     internvl:
       model_id: "OpenGVLab/InternVL2_5-2B"
       checkpoint_path: "models/evaluators/internvl/checkpoint"
       quantization: "none"
+      backend: "internvl_remote_code"
+      frame_size: 448
+      use_flash_attn: true
 
     llava:
-      model_id: "lmms-lab/LLaVA-NeXT-Video-7B"
+      model_id: "lmms-lab/LLaVA-NeXT-Video-7B-32K"
       checkpoint_path: "models/evaluators/llava/checkpoint"
       quantization: "bnb_4bit"
+      backend: "llava_next_native"
+      native_model_name: "llava_llama"
+      conversation_template: "vicuna_v1"
+      attn_implementation: "flash_attention_2"
 
 inference:
   deterministic: true
@@ -1918,6 +1936,7 @@ For each:
 - canonical-frame input;
 - deterministic exam prompt/inference;
 - raw + normalized output;
+- conservative explicit-choice parsing (bare letter, explicit answer label, or leading punctuated choice; no arbitrary prose search);
 - VRAM release.
 
 Smoke-test manually inspected TO/RTC/ITC examples.
@@ -2197,3 +2216,15 @@ tce experiments report
 Paper/system diagrams are generated through `designer/designer.py` into `designer/diagrams/`.
 
 The repository is complete when code, source provenance, seven canonical metadata files, frozen configuration, model provenance, experiment outputs, reports/tables, and paper diagrams all correspond to the same benchmark version and Git commit.
+
+
+### Phase-12 evaluator feasibility note
+
+The initial `lmms-lab/LLaVA-NeXT-Video-7B` checkpoint was rejected during the pre-freeze smoke benchmark because its 4096-token context cannot contain the 32-frame RTC/ITC visual sequence (~4608 pooled visual tokens before text). The benchmark-informed candidate is `lmms-lab/LLaVA-NeXT-Video-7B-32K`, preserving the LLaVA-NeXT-Video 7B evaluator family while providing the required 32768-token context. The pinned candidate revision is `c57a4c3d929968c32e0883cbfece239bdd0246bc`. The original 4K failure is retained as feasibility evidence.
+
+## Phase 11 runtime compatibility (v5)
+
+- The frozen PyTorch runtime remains `torch 2.5.1+cu121`. Qwen FlashAttention2 is pinned to `flash-attn 2.7.4.post1`; FlashAttention 2.8.3 uses `torch.library.wrap_triton`, which is unavailable in PyTorch 2.5.1.
+- LLaVA-NeXT-Video-7B-32K remains the selected LLaVA family checkpoint. Its pinned native Mistral `generate()` path does not propagate the video modality into multimodal preparation, so TCE explicitly prepares the canonical frames with `modalities=["video"]` and then runs the parent Mistral generator on the resulting embeddings. No frames are removed or substituted.
+- InternVL is unchanged. Because FlashAttention is an environment-wide dependency, rerun the 1-target InternVL smoke test after the FlashAttention pin before declaring the three-model runtime gate complete.
+\n\n#### Phase-11 LLaVA generation freeze\n\nThe native LLaVA-32K adapter explicitly prepares video multimodal embeddings. When the native preparation path returns no attention mask for the single-example, unpadded benchmark batch, TCE supplies an all-ones 2D mask covering the complete prepared embedding sequence. Generation also receives an explicit pad token ID, using the tokenizer pad token when available and EOS otherwise. This is runtime hardening only; canonical frame identity, frame count, prompt wording, checkpoint identity, and answer options are unchanged.\n

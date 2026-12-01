@@ -1,0 +1,11 @@
+{
+  "name": "LLaVA-NeXT-Video-7B",
+  "model_id": "lmms-lab/LLaVA-NeXT-Video-7B",
+  "role": "evaluator",
+  "family": "llava",
+  "revision": "b83b80ca1ff10a0ba2e044005c6f47a961a10a9e",
+  "local_path": "models/evaluators/llava/checkpoint",
+  "quantization": "bnb_4bit",
+  "precision": "float16",
+  "downloaded": true
+}

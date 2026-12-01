@@ -1,11 +1,12 @@
 {
-  "name": "LLaVA-NeXT-Video-7B",
-  "model_id": "lmms-lab/LLaVA-NeXT-Video-7B",
+  "name": "LLaVA-NeXT-Video-7B-32K",
+  "model_id": "lmms-lab/LLaVA-NeXT-Video-7B-32K",
   "role": "evaluator",
   "family": "llava",
-  "revision": null,
+  "revision": "c57a4c3d929968c32e0883cbfece239bdd0246bc",
   "local_path": "models/evaluators/llava/checkpoint",
   "quantization": "bnb_4bit",
-  "precision": null,
-  "downloaded": false
+  "precision": "float16",
+  "downloaded": true,
+  "selection_note": "Phase-12 feasibility replacement for the rejected 4096-token lmms-lab/LLaVA-NeXT-Video-7B checkpoint; 32 canonical context frames require approximately 4608 pooled visual tokens before text."
 }
