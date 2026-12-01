@@ -2094,6 +2094,8 @@ Output PDF to `designer/diagrams/`.
 
 Verify the diagram matches the frozen experiment exactly.
 
+**Implemented Batch-E behavior.** `designer/designer.py` now generates only the required `designer/diagrams/tce-method.pdf`. The figure is driven by the frozen configuration and refuses condition/frame-budget drift. It shows the identical 16-frame target across TO/RTC/ITC, matched 8+8 surrounding frames in RTC/ITC, same-source real context for RTC, different-source donor context for ITC, and the answer/task/checkpoint invariants. ReportLab invariant output makes the PDF reproducible within the frozen dependency stack.
+
 ## Phase 18 — Reproducibility/release freeze
 
 Before submission:
@@ -2112,6 +2114,8 @@ Before submission:
 - create release/tag/archive if desired.
 
 **Gate:** another researcher with source-data/model access can reconstruct the benchmark and rerun the experiment.
+
+**Implemented Batch-E behavior.** `scripts/release.py` provides read-only dry-run preflight, release preparation, and hash verification. Preparation verifies the Phase-13 freeze and complete 4,221-row run, regenerates Phase-16 derived outputs and the Phase-17 diagram, exports Conda/pip and hardware/runtime information under `docs/env/`, and writes `docs/env/release-manifest.json` covering the seven canonical metadata CSVs, UCA annotation provenance, checkpoint metadata, raw/scored/statistical/table/report outputs, diagram, and environment exports. `scripts/commit.sh` now protects archived rejected checkpoint contents, verifies a prepared release before commit and after commit, supports an optional annotated release tag, and archives committed Git state only.
 
 ---
 

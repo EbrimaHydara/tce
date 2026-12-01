@@ -4,11 +4,12 @@ set -euo pipefail
 DRY_RUN=0
 VERBOSE=0
 COMMIT_MESSAGE="TCE implementation update"
+RELEASE_TAG=""
 MATCH_COUNT=0
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/commit.sh [--message|-m "commit message"] [--dry-run|-n] [--verbose|-v] [--help|-h]
+Usage: scripts/commit.sh [--message|-m "commit message"] [--tag TAG] [--dry-run|-n] [--verbose|-v] [--help|-h]
 
 Run from anywhere inside the TCE repository:
   ./scripts/commit.sh
@@ -16,8 +17,10 @@ Run from anywhere inside the TCE repository:
 This script:
   1. Cleans common runtime/cache/junk artifacts from the TCE repository tree.
   2. Protects/prunes the local UCA dataset, derived clips, and model checkpoint contents.
-  3. Runs git add, commit, and push.
-  4. Writes a Git archive ZIP outside the repository root as ../tce.zip.
+  3. Verifies the Phase-18 release manifest when it exists.
+  4. Runs git add, commit, and push.
+  5. Optionally creates/pushes one annotated release tag with --tag.
+  6. Writes a Git archive ZIP outside the repository root as ../tce.zip.
 
 The archive contains the committed Git-tracked repository state only.
 USAGE
@@ -40,6 +43,15 @@ while [ "$#" -gt 0 ]; do
         exit 1
       fi
       COMMIT_MESSAGE="$2"
+      shift 2
+      ;;
+    --tag)
+      if [ "$#" -lt 2 ]; then
+        echo "Error: --tag requires a value." >&2
+        usage >&2
+        exit 1
+      fi
+      RELEASE_TAG="$2"
       shift 2
       ;;
     --help|-h)
@@ -67,9 +79,12 @@ ROOT_MARKERS=(
   "configs/tce.yaml"
   "docs/TCE-Research.md"
   "docs/TCE-System.md"
+  "docs/env"
   "cli/main.py"
   "data/metadata"
-  "scripts"
+  "designer/designer.py"
+  "experiments/results"
+  "scripts/release.py"
 )
 
 for marker in "${ROOT_MARKERS[@]}"; do
@@ -129,7 +144,8 @@ find_matches() {
       -path './models/generators/mistral/checkpoint' -o \
       -path './models/evaluators/qwen/checkpoint' -o \
       -path './models/evaluators/internvl/checkpoint' -o \
-      -path './models/evaluators/llava/checkpoint' \
+      -path './models/evaluators/llava/checkpoint' -o \
+      -path './models/evaluators/llava/checkpoint-4k-rejected' \
     \) -prune -o \
     "$@"
 }
@@ -148,7 +164,8 @@ find_staging_matches() {
       -path './models/generators/mistral/checkpoint' -o \
       -path './models/evaluators/qwen/checkpoint' -o \
       -path './models/evaluators/internvl/checkpoint' -o \
-      -path './models/evaluators/llava/checkpoint' \
+      -path './models/evaluators/llava/checkpoint' -o \
+      -path './models/evaluators/llava/checkpoint-4k-rejected' \
     \) -prune -o \
     -type d -name '.staging' -print
 }
@@ -157,7 +174,7 @@ clean_repo() {
   echo "TCE repo cleanup starting in: $(pwd)"
 
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo "Dry-run mode enabled. Git commit, push, and archive steps will be skipped."
+    echo "Dry-run mode enabled. Git commit, push, tag, and archive steps will be skipped."
   fi
 
   [ "$VERBOSE" -eq 1 ] && echo "Checking dir pattern: .staging"
@@ -199,7 +216,39 @@ clean_repo() {
   echo "Cleanup complete."
 }
 
+verify_release_if_present() {
+  if [ -f "docs/env/release-manifest.json" ]; then
+    echo "Verifying Phase-18 release manifest..."
+    python scripts/release.py --verify
+  fi
+}
+
+create_release_tag() {
+  local tag="$1"
+  [ -n "$tag" ] || return 0
+
+  local head existing
+  head="$(git rev-parse HEAD)"
+  existing="$(git rev-list -n 1 "$tag" 2>/dev/null || true)"
+
+  if [ -n "$existing" ]; then
+    if [ "$existing" != "$head" ]; then
+      echo "Error: release tag $tag already exists at $existing, not current HEAD $head." >&2
+      exit 1
+    fi
+    echo "Release tag already points to current HEAD: $tag"
+  else
+    echo "Creating annotated release tag: $tag"
+    git tag -a "$tag" -m "TCE reproducibility release $tag"
+  fi
+
+  echo "Pushing release tag: $tag"
+  git push origin "$tag"
+}
+
 commit_push_archive() {
+  verify_release_if_present
+
   echo "Adding repository changes..."
   git add -A
 
@@ -210,8 +259,15 @@ commit_push_archive() {
     git commit -m "$COMMIT_MESSAGE"
   fi
 
+  if [ -f "docs/env/release-manifest.json" ]; then
+    echo "Verifying committed release state..."
+    python scripts/release.py --verify --require-clean
+  fi
+
   echo "Pushing to GitHub remote..."
   git push
+
+  create_release_tag "$RELEASE_TAG"
 
   echo "Creating repository archive: $ZIP_PATH"
   rm -f -- "$ZIP_PATH"
@@ -219,12 +275,18 @@ commit_push_archive() {
 
   echo "TCE commit workflow complete."
   echo "Archive: $ZIP_PATH"
+  if [ -n "$RELEASE_TAG" ]; then
+    echo "Release tag: $RELEASE_TAG"
+  fi
 }
 
 clean_repo
 
 if [ "$DRY_RUN" -eq 1 ]; then
-  echo "Dry-run complete. Git commit, push, and archive were not run."
+  if [ -f "docs/env/release-manifest.json" ]; then
+    python scripts/release.py --verify
+  fi
+  echo "Dry-run complete. Git commit, push, tag, and archive were not run."
   exit 0
 fi
 
