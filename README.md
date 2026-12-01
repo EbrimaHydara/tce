@@ -46,7 +46,7 @@ Scientific frame selection is model-independent. Model-specific preprocessing re
 
 The final benchmark version must correspond to one frozen configuration and Git commit.
 
-## Implementation status (Phases 4–12)
+## Implementation status (Phases 4–13)
 
 The repository implements the complete pre-benchmark data workflow and evaluator benchmark layer:
 
@@ -58,7 +58,8 @@ The repository implements the complete pre-benchmark data workflow and evaluator
 - balanced fixed A/B/C trials and canonical frame sampling;
 - automated validation, trial freeze, resumability, `--force`, `--dry-run`, `--from-stage`, and `--until-stage`;
 - Qwen2.5-VL-AWQ, InternVL2.5-2B, and native LLaVA-NeXT-Video evaluator adapters;
-- deterministic `tce experiments benchmark --samples N` execution with raw runtime/VRAM/failure records and projected-runtime summaries.
+- deterministic `tce experiments benchmark --samples N` execution with raw runtime/VRAM/failure records and projected-runtime summaries;
+- Phase-13 scientific freeze manifest binding the final target/trial/frame/config/model state to the successful benchmark evidence.
 
 Evaluator checkpoints are local and revision-pinned through each model directory's `checkpoint.json`; benchmark execution refuses unpinned or incomplete checkpoints. The selected `lmms-lab/LLaVA-NeXT-Video-7B-32K` checkpoint uses the official native LLaVA-NeXT inference package. Qwen AWQ additionally requires a compatible AWQ runtime in the TCE environment. Qwen retains every canonical frame with a fixed 50176..100352 pixel/frame processor range across TO/RTC/ITC; InternVL keeps its official 448×448 video-frame preprocessing and requires FlashAttention2 for the 32-frame RTC/ITC workload on the 16 GB TCE GPU. Native LLaVA also uses FlashAttention2 and one explicit NF4 bitsandbytes quantization configuration.
 
@@ -69,4 +70,14 @@ The video pipeline requires `ffmpeg` and `ffprobe` on `PATH`. They are system ex
 - The frozen PyTorch runtime remains `torch 2.5.1+cu121`. Qwen FlashAttention2 is pinned to `flash-attn 2.7.4.post1`; FlashAttention 2.8.3 uses `torch.library.wrap_triton`, which is unavailable in PyTorch 2.5.1.
 - LLaVA-NeXT-Video-7B-32K remains the selected LLaVA family checkpoint. Its pinned native Mistral `generate()` path does not propagate the video modality into multimodal preparation, so TCE explicitly prepares the canonical frames with `modalities=["video"]` and then runs the parent Mistral generator on the resulting embeddings. No frames are removed or substituted.
 - InternVL is unchanged. Because FlashAttention is an environment-wide dependency, rerun the 1-target InternVL smoke test after the FlashAttention pin before declaring the three-model runtime gate complete.
-\n\nPhase-11 runtime freeze: LLaVA generation now passes an explicit attention mask and pad token for the single-example unpadded benchmark path, eliminating GenerationMixin masking warnings without altering inputs.\n
+
+
+Phase-11 runtime freeze: LLaVA generation passes an explicit attention mask and pad token for the single-example unpadded benchmark path, eliminating GenerationMixin masking warnings without altering inputs.
+
+## Phase 12 benchmark and Phase 13 scientific freeze
+
+The final Phase-12 benchmark ID is `bench_fb262b2a92a0`. It evaluates 20 target IDs across all three conditions and all three evaluators (180 rows total) and completed with 180/180 successful valid parses and no runtime/OOM failures. The maximum observed benchmark VRAM was approximately 7.40 GB for Qwen, 11.39 GB for InternVL, and 5.52 GB for LLaVA-32K.
+
+Phase 13 therefore retains all 469 human-approved selected targets. The scientific freeze is recorded in `data/metadata/scientific_freeze_v1.json` by the `freeze` data stage. The manifest hashes the frozen metadata/config, binds the exact model revisions and quantization choices, and binds only the selected Phase-12 benchmark evidence even if unrelated benchmark runs are added later.
+
+After the manifest exists, TCE refuses to rerun scientifically defining dataset/exam stages for benchmark version `v1`. A scientific change requires a new `project.benchmark_version`, a new freeze-manifest path, and a new benchmark before a replacement configuration can be frozen.

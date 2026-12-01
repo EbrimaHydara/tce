@@ -146,3 +146,23 @@ reporting:
   generate_tables: true
   generate_reports: true
   generate_figures: true
+
+# Phase-13 scientific freeze. These values are benchmark-informed and immutable
+# for benchmark_version v1. Changing them requires a new benchmark version and
+# a new scientific freeze manifest rather than overwriting the v1 freeze.
+freeze:
+  final_target_count: 469
+  benchmark_id: "bench_fb262b2a92a0"
+  benchmark_sample_size: 20
+  manifest_path: "data/metadata/scientific_freeze_v1.json"
+  git_tag: "tce-benchmark-v1"
+  decision_rationale: >-
+    Retain all 469 approved targets because the Phase-12 benchmark completed
+    180 of 180 evaluator trials successfully across Qwen, InternVL, and
+    LLaVA-32K, with valid parses, no runtime/OOM failures, and peak VRAM within
+    the available 16 GB RTX 4080 SUPER budget.
+  runtime:
+    torch: "2.5.1+cu121"
+    cuda: "12.1"
+    transformers: "4.49.0"
+    flash_attn: "2.7.4.post1"

@@ -26,6 +26,7 @@ from .dataset import (
 )
 from .distractors import DISTRACTOR_FIELDS, generate_distractors
 from .frames import FRAME_FIELDS, build_frame_sampling
+from .freeze import freeze_manifest_path, freeze_scientific_configuration, verify_scientific_freeze
 from .targets import TARGET_FIELDS, build_targets
 from .trials import TRIAL_FIELDS, build_trials, freeze_trials
 from .validation import (
@@ -48,6 +49,15 @@ STAGES = (
     "freeze",
 )
 STATE_FILENAME = ".tce-process-state.json"
+SCIENTIFICALLY_DEFINING_STAGES = (
+    "dataset",
+    "targets",
+    "contexts",
+    "distractors",
+    "human-validation",
+    "trials",
+    "frames",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,7 +239,25 @@ def _input_fingerprint(stage: str, config: Mapping[str, Any]) -> str:
         trial_projection = _csv_projection_hash(
             root / "trials.csv", tuple(field for field in TRIAL_FIELDS if field != "frozen")
         )
-        return _hash_json({"validation": _hash_file(root / "validation.csv"), "trials": trial_projection})
+        benchmark_root = configured_path(config, "results_root", "experiments/results") / "benchmarks"
+        checkpoint_hashes = {
+            "mistral": _hash_file(repository_root() / "models/generators/mistral/checkpoint.json"),
+            "qwen": _hash_file(repository_root() / "models/evaluators/qwen/checkpoint.json"),
+            "internvl": _hash_file(repository_root() / "models/evaluators/internvl/checkpoint.json"),
+            "llava": _hash_file(repository_root() / "models/evaluators/llava/checkpoint.json"),
+        }
+        return _hash_json(
+            {
+                "validation": _hash_file(root / "validation.csv"),
+                "trials": trial_projection,
+                "targets": _hash_file(root / "targets.csv"),
+                "frames": _hash_file(root / "frame_sampling.csv"),
+                "config": config,
+                "benchmark": _hash_file(benchmark_root / "benchmark.csv"),
+                "benchmark_summary": _hash_file(benchmark_root / "benchmark_summary.csv"),
+                "checkpoints": checkpoint_hashes,
+            }
+        )
     raise DatasetError(f"Unknown process stage: {stage}")
 
 
@@ -260,7 +288,8 @@ def _output_fingerprint(stage: str, config: Mapping[str, Any]) -> str:
     if stage == "validation":
         return _hash_file(root / "validation.csv")
     if stage == "freeze":
-        return _hash_file(root / "trials.csv")
+        manifest = freeze_manifest_path(config)
+        return _hash_json({"trials": _hash_file(root / "trials.csv"), "scientific_freeze": _hash_file(manifest)})
     raise DatasetError(f"Unknown process stage: {stage}")
 
 
@@ -373,11 +402,13 @@ def _stage_valid(stage: str, config: Mapping[str, Any], config_path: str = "conf
                 and row["validation_status"] == "approved"
                 and parse_bool(row["crime_event_confirmed"])
             ]
+            scientific = verify_scientific_freeze(config_path=config_path, raise_on_error=False)
             return (
                 bool(approved)
                 and len(rows) == 3 * len(approved)
                 and all(parse_bool(row["frozen"]) for row in rows)
                 and _validation_manifest_complete(config)
+                and bool(scientific["passed"])
             )
     except Exception:
         return False
@@ -432,12 +463,18 @@ def _run_stage(
             raise DatasetError(f"Pre-freeze validation failed with {result.rejected} rejected checks")
         return True, f"{result.event_count} checks; {result.warnings} warning(s)"
     if stage == "freeze":
-        # Re-run validation immediately before setting immutable trial flags.
+        # Re-run validation immediately before binding the Phase-13 scientific freeze.
         validation = validate_all(config_path=config_path, verbose=False)
         if not validation.passed:
-            raise DatasetError("Cannot freeze trials because validation does not pass")
-        result = freeze_trials(config_path=config_path)
-        return result.changed, f"{result.frozen_count} trials frozen"
+            raise DatasetError("Cannot freeze the scientific configuration because validation does not pass")
+        trials = freeze_trials(config_path=config_path)
+        scientific = freeze_scientific_configuration(config_path=config_path)
+        changed = trials.changed or scientific.changed
+        return (
+            changed,
+            f"{scientific.target_count} targets / {scientific.trial_count} trials frozen; "
+            f"scientific manifest {scientific.freeze_id}",
+        )
     raise DatasetError(f"Unknown stage: {stage}")
 
 
@@ -546,6 +583,14 @@ def process_data(
                 print(f"[skip] {stage}: up-to-date")
             continue
 
+        manifest = freeze_manifest_path(config)
+        if manifest.is_file() and stage in SCIENTIFICALLY_DEFINING_STAGES:
+            raise DatasetError(
+                f"Phase-13 scientific freeze is active ({manifest}). Refusing to rerun scientific stage "
+                f"{stage!r}. To change the dataset/exam, first define a new project.benchmark_version "
+                "and a new freeze.manifest_path, then benchmark that candidate configuration before freezing it."
+            )
+
         if verbose:
             print(f"[run] {stage}")
         previous_output_fp = saved.get("output")
@@ -584,4 +629,10 @@ def process_data(
     return ProcessResult(completed=True, stopped_at=None, actions=tuple(actions))
 
 
-__all__ = ["STAGES", "StageAction", "ProcessResult", "process_data"]
+__all__ = [
+    "STAGES",
+    "SCIENTIFICALLY_DEFINING_STAGES",
+    "StageAction",
+    "ProcessResult",
+    "process_data",
+]

@@ -29,7 +29,7 @@ The following decisions are already agreed and should remain stable unless imple
 - data implementation is organized by concept under `data/processes/`;
 - model code is separated by function into **generators** and **evaluators**;
 - **Mistral-7B-Instruct-v0.3** directly drafts two relaxed controlled alternative descriptions; TCE applies only basic structural checks before mandatory human review;
-- **Qwen2.5-VL-7B-Instruct-AWQ**, **InternVL2.5-2B**, and **LLaVA-NeXT-Video-7B** are the evaluator VLMs;
+- **Qwen2.5-VL-7B-Instruct-AWQ**, **InternVL2.5-2B**, and **LLaVA-NeXT-Video-7B-32K** are the evaluator VLMs;
 - generator and evaluator families remain separated so a model family does not generate the exam it later takes;
 - model checkpoints live inside the corresponding model directory but checkpoint contents are Git-ignored;
 - committed `checkpoint.json` files preserve model provenance;
@@ -40,7 +40,7 @@ The following decisions are already agreed and should remain stable unless imple
 - there is no public `tce models ...` group unless a real future need appears;
 - `scripts/` initially contains only `commit.sh`;
 - `designer/` owns reproducible paper/system diagrams and writes PDFs to `designer/diagrams/`;
-- final dataset size is chosen **after runtime/VRAM benchmarking**;
+- final dataset size is chosen **after runtime/VRAM benchmarking**; Phase 13 retains all 469 approved targets based on the 180/180 successful Phase-12 benchmark;
 - expensive operations must be resumable and must not recompute unaffected upstream artifacts;
 - frame selection is scientific preprocessing and remains model-independent; model-specific conversion happens inside evaluator adapters;
 - `trials.csv` defines the **exam**, not the model taking it; model identity belongs in experiment-result records.
@@ -81,7 +81,8 @@ tce/
 │   │   ├── distractors.csv
 │   │   ├── trials.csv
 │   │   ├── frame_sampling.csv
-│   │   └── validation.csv
+│   │   ├── validation.csv
+│   │   └── scientific_freeze_v1.json
 │   │
 │   ├── clips/
 │   │   ├── target/
@@ -101,6 +102,7 @@ tce/
 │       ├── trials.py
 │       ├── frames.py
 │       ├── validation.py
+│       ├── freeze.py
 │       └── process.py
 │
 ├── models/
@@ -845,6 +847,14 @@ trial_consistency
 frame_identity
 ```
 
+## 6.9 `scientific_freeze_v1.json`
+
+**Purpose:** immutable Phase-13 binding between the benchmark-supported scientific configuration and the exact artifacts used by the final experiment.
+
+The manifest records the final target/trial/evaluator-trial counts; exact benchmark ID and benchmark-subset hashes; SHA-256 and row counts for scientific metadata; SHA-256 of `configs/tce.yaml`; exact generator/evaluator model IDs, revisions, quantization and checkpoint-metadata hashes; frozen runtime versions; the scientific settings/statistical plan; and the intended benchmark Git tag.
+
+The manifest is created only after pre-freeze validation passes and all trial rows are frozen. Re-running the freeze with unchanged inputs is idempotent. If the manifest already exists and any bound scientific artifact/config/benchmark evidence differs, TCE must fail rather than overwrite the v1 freeze. A changed scientific design requires a new benchmark version and a new manifest path.
+
 ---
 
 # 7. Metadata Relationship Model
@@ -1008,10 +1018,10 @@ Responsibilities:
 Checkpoint:
 
 ```text
-lmms-lab/LLaVA-NeXT-Video-7B
+lmms-lab/LLaVA-NeXT-Video-7B-32K
 ```
 
-The selected checkpoint remains the native lmms-lab checkpoint. The native `llava_llama` selector is an implementation detail used to select the Vicuna/Llama LLaVA class; it does not change checkpoint identity. Under Transformers 4.49 the adapter supplies one explicit NF4 bitsandbytes `quantization_config` rather than the native builder's conflicting legacy 4-bit flag path, and enables FlashAttention2. Video frames are passed through the vision processor's direct video preprocessing path rather than an any-resolution multi-image path.
+The original 4K LLaVA-NeXT-Video-7B checkpoint was rejected during Phase-12 feasibility testing because 32 canonical context frames exceed its usable context budget before prompt text. The selected 32K checkpoint remains in the native lmms-lab LLaVA-NeXT-Video 7B family and uses the `llava_mistral` selector with the `mistral_instruct` conversation template, matching its Mistral base architecture. Under Transformers 4.49 the adapter supplies one explicit NF4 bitsandbytes `quantization_config`, enables FlashAttention2, explicitly prepares the canonical sequence as video multimodal embeddings, and supplies an explicit attention mask/pad token for the single-example unpadded generation path.
 
 Responsibilities:
 
@@ -1548,6 +1558,8 @@ models:
       backend: "transformers_qwen2_5_vl"
       min_pixels: 50176
       max_pixels: 100352
+      attn_implementation: "flash_attention_2"
+      flash_attn_version: "2.7.4.post1"
 
     internvl:
       model_id: "OpenGVLab/InternVL2_5-2B"
@@ -1562,8 +1574,8 @@ models:
       checkpoint_path: "models/evaluators/llava/checkpoint"
       quantization: "bnb_4bit"
       backend: "llava_next_native"
-      native_model_name: "llava_llama"
-      conversation_template: "vicuna_v1"
+      native_model_name: "llava_mistral"
+      conversation_template: "mistral_instruct"
       attn_implementation: "flash_attention_2"
 
 inference:
@@ -1616,6 +1628,18 @@ reporting:
   generate_tables: true
   generate_reports: true
   generate_figures: true
+
+freeze:
+  final_target_count: 469
+  benchmark_id: "bench_fb262b2a92a0"
+  benchmark_sample_size: 20
+  manifest_path: "data/metadata/scientific_freeze_v1.json"
+  git_tag: "tce-benchmark-v1"
+  runtime:
+    torch: "2.5.1+cu121"
+    cuda: "12.1"
+    transformers: "4.49.0"
+    flash_attn: "2.7.4.post1"
 ```
 
 ## Configuration ownership
@@ -1635,8 +1659,9 @@ reporting:
 | `experiment` | `runner.py` |
 | `statistics` | `statistics.py` |
 | `reporting` | reporting/tables |
+| `freeze` | Phase-13 scientific freeze/version integrity |
 
-The benchmark sample size is provisional. The final target count is deliberately not fixed before benchmarking; the actual retained target set is defined by the frozen `targets.csv`/`trials.csv` and benchmark-version commit.
+The benchmark sample size was provisional through Phase 12. Phase 13 freezes all 469 approved targets after benchmark `bench_fb262b2a92a0` completed 180/180 model-condition trials successfully. The retained target set is defined by the frozen metadata plus `data/metadata/scientific_freeze_v1.json` and the `tce-benchmark-v1` Git tag.
 
 Do not duplicate config values in source code when they can be read from `tce.yaml`.
 
@@ -1968,18 +1993,18 @@ Inspect:
 
 ## Phase 13 — Freeze scientific configuration
 
-Using benchmark evidence:
+Phase-12 evidence fixes the v1 scientific configuration as follows:
 
-1. choose final target count;
-2. confirm context/target/frame settings;
-3. confirm model quantization;
-4. confirm seeds;
-5. confirm statistics;
-6. rebuild only affected dataset stages;
-7. freeze `targets.csv`, `trials.csv`, frame metadata, config, model revisions;
-8. commit/tag benchmark version.
+1. retain all **469** approved targets;
+2. retain target duration **1.5–4.0 s**, RTC **±3 s**, and seeded-cyclic-shift ITC with a different donor;
+3. retain canonical frames **16 target** and **8 before + 8 after** for context conditions;
+4. retain evaluator quantization/preprocessing: Qwen AWQ with fixed 50176–100352 pixels/frame and FlashAttention2, InternVL unquantized with 448-pixel frame preprocessing and FlashAttention2, and LLaVA-NeXT-Video-7B-32K in NF4 bitsandbytes 4-bit with FlashAttention2;
+5. retain project seed **42**, deterministic inference, and the configured accuracy/Cochran-Q/McNemar/Holm/source-video-bootstrap statistical plan;
+6. do **not** rebuild targets, contexts, trials, or frames because the benchmark-supported final count is the already approved 469-target set; rerun validation and freeze only;
+7. write `data/metadata/scientific_freeze_v1.json`, which hashes the scientific metadata/config, binds exact checkpoint revisions, and binds benchmark `bench_fb262b2a92a0`;
+8. commit the manifest/config/code and tag that commit `tce-benchmark-v1`.
 
-After this gate, do not tune the dataset based on observed evaluator accuracy.
+The Phase-13 freeze stage refuses to overwrite a changed v1 scientific state. After the manifest exists, scientifically defining data/exam stages are mutation-guarded. Any later scientific change requires a new `project.benchmark_version`, a new manifest path, and a new feasibility benchmark before freezing. Do not tune the dataset based on observed evaluator accuracy after this gate.
 
 ## Phase 14 — Implement scoring/statistics/reporting before full inference
 

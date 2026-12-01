@@ -36,9 +36,9 @@ This batch implements the three frozen evaluator adapters and the deterministic 
 
 - Qwen uses `Qwen/Qwen2.5-VL-7B-Instruct-AWQ` through Transformers and requires a compatible AWQ runtime. Every canonical frame is retained, but the adapter bounds model-specific pixel resolution to 64–128 visual-token-equivalent pixel units (`50176..100352` pixels/frame) so 32-frame RTC/ITC trials fit the 16 GB GPU.
 - InternVL uses `OpenGVLab/InternVL2_5-2B` through its Transformers remote-code interface and canonical 448×448 per-frame preprocessing. The 32-frame RTC/ITC workload requires FlashAttention2 on the 16 GB TCE GPU; eager attention is not accepted as the benchmark candidate because the smoke test OOMed.
-- LLaVA preserves the selected `lmms-lab/LLaVA-NeXT-Video-7B-32K` checkpoint and therefore uses the native LLaVA-NeXT Python package. The adapter selects `LlavaLlamaForCausalLM` explicitly through the native `llava_mistral` loader selector, supplies one explicit NF4 bitsandbytes `quantization_config` compatible with Transformers 4.49, enables FlashAttention2, and uses direct video-frame processor preprocessing. It is not silently replaced with a Hugging Face-converted LLaVA checkpoint.
+- LLaVA preserves the selected `lmms-lab/LLaVA-NeXT-Video-7B-32K` checkpoint and therefore uses the native LLaVA-NeXT Python package. The adapter selects `LlavaMistralForCausalLM` explicitly through the native `llava_mistral` loader selector, supplies one explicit NF4 bitsandbytes `quantization_config` compatible with Transformers 4.49, enables FlashAttention2, and uses direct video-frame processor preprocessing. It is not silently replaced with a Hugging Face-converted LLaVA checkpoint.
 
-Evaluator `checkpoint.json` files intentionally remain `downloaded=false` and `revision=null` until the local checkpoint download script records the exact Hugging Face commit SHA.
+Evaluator `checkpoint.json` files are now pinned to the exact downloaded model revisions used by the successful Phase-12 benchmark.
 
 ## Benchmark outputs
 
@@ -55,7 +55,7 @@ InternVL's official code uses FlashAttention2 for efficient long video attention
 python -m pip install -U packaging ninja
 ninja --version
 nvcc --version
-MAX_JOBS=4 python -m pip install "flash-attn==2.8.3" --no-build-isolation
+MAX_JOBS=4 python -m pip install "flash-attn==2.7.4.post1" --no-build-isolation
 ```
 
 Then verify `python -c "import flash_attn; print(flash_attn.__version__)"` before rerunning the one-target smoke tests.
@@ -73,4 +73,8 @@ Benchmark CSV rows now persist `prediction`, `parse_status`, and `raw_response`;
 - The frozen PyTorch runtime remains `torch 2.5.1+cu121`. Qwen FlashAttention2 is pinned to `flash-attn 2.7.4.post1`; FlashAttention 2.8.3 uses `torch.library.wrap_triton`, which is unavailable in PyTorch 2.5.1.
 - LLaVA-NeXT-Video-7B-32K remains the selected LLaVA family checkpoint. Its pinned native Mistral `generate()` path does not propagate the video modality into multimodal preparation, so TCE explicitly prepares the canonical frames with `modalities=["video"]` and then runs the parent Mistral generator on the resulting embeddings. No frames are removed or substituted.
 - InternVL is unchanged. Because FlashAttention is an environment-wide dependency, rerun the 1-target InternVL smoke test after the FlashAttention pin before declaring the three-model runtime gate complete.
-\n\n### LLaVA generation hardening\n\nFor the frozen single-example, unpadded benchmark path, the adapter supplies an explicit all-ones 2D attention mask whenever native multimodal preparation returns `None`, and passes an explicit pad token ID (dedicated pad token when available, otherwise EOS). This removes GenerationMixin ambiguity without changing the canonical frames or prompt.\n
+
+
+### LLaVA generation hardening
+
+For the frozen single-example, unpadded benchmark path, the adapter supplies an explicit all-ones 2D attention mask whenever native multimodal preparation returns `None`, and passes an explicit pad token ID (dedicated pad token when available, otherwise EOS). This removes GenerationMixin ambiguity without changing the canonical frames or prompt.

@@ -349,7 +349,7 @@ A smaller model from a different multimodal family, useful for checking whether 
 ## M3 — LLaVA
 
 ```text
-lmms-lab/LLaVA-NeXT-Video-7B
+lmms-lab/LLaVA-NeXT-Video-7B-32K
 ```
 
 A third distinct video-capable family. Quantized loading may be used to fit the available GPU, but the precision/quantization configuration for each model must remain fixed across all three conditions.
@@ -633,7 +633,7 @@ Validated targets | Crime categories | Context length | Models | Target frames |
 |---|---:|---:|---:|---:|---:|
 | Qwen2.5-VL-7B | | | | | |
 | InternVL2.5-2B | | | | | |
-| LLaVA-NeXT-Video-7B | | | | | |
+| LLaVA-NeXT-Video-7B-32K | | | | | |
 
 Mark statistically significant paired differences compactly.
 
@@ -724,10 +724,13 @@ most accurately describes the target event
 Frame plan:
 current default 16 target + 8 before + 8 after for context conditions
 
+Phase-13 final target count:
+469 approved targets
+
 Evaluated models:
 Qwen/Qwen2.5-VL-7B-Instruct-AWQ
 OpenGVLab/InternVL2_5-2B
-lmms-lab/LLaVA-NeXT-Video-7B
+lmms-lab/LLaVA-NeXT-Video-7B-32K
 
 Model training:
 none
