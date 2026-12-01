@@ -28,7 +28,7 @@ def register_parser(subparsers: argparse._SubParsersAction) -> argparse.Argument
     run_parser.add_argument("--dry-run", action="store_true")
     run_parser.add_argument("--config", type=Path, default=Path("configs/tce.yaml"))
     run_parser.add_argument("--verbose", action="store_true")
-    run_parser.set_defaults(_handler=_run_not_implemented)
+    run_parser.set_defaults(_handler=_run)
 
     report_parser = exp_subparsers.add_parser(
         "report",
@@ -75,8 +75,41 @@ def _benchmark(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_not_implemented(_args: argparse.Namespace) -> int:
-    raise NotImplementedError("Full experiment execution is implemented in Phase 15.")
+def _run(args: argparse.Namespace) -> int:
+    from experiments.runner import run_experiment
+
+    result = run_experiment(
+        model=args.model,
+        force=args.force,
+        dry_run=args.dry_run,
+        config_path=args.config,
+        verbose=args.verbose,
+    )
+    if result.dry_run:
+        print(
+            f"[dry-run] experiment {result.run_id}: "
+            f"{result.planned_rows} planned / {result.expected_rows} selected rows; "
+            f"{result.existing_rows} already recorded"
+        )
+        print(f"  models       : {', '.join(result.models)}")
+        print(f"  raw          : {result.raw_path}")
+        print(f"  full complete: {str(result.full_complete).lower()}")
+        return 0
+
+    print(
+        f"[done] experiment {result.run_id}: "
+        f"{result.raw_rows_for_run} raw rows in run; "
+        f"{result.newly_recorded_rows} newly recorded"
+    )
+    print(
+        f"  selected gate: {'PASS' if result.selected_complete else 'FAIL'} "
+        f"({result.success_rows} runtime success / {result.failure_rows} runtime failure; "
+        f"{result.invalid_rows} invalid/empty)"
+    )
+    print(f"  full gate    : {'PASS' if result.full_complete else 'INCOMPLETE'}")
+    print(f"  analysis     : {'generated' if result.analysis_generated else 'deferred'}")
+    print(f"  raw          : {result.raw_path}")
+    return 0
 
 
 def _report(args: argparse.Namespace) -> int:

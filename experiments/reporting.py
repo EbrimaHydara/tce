@@ -13,7 +13,7 @@ from typing import Any, Mapping, Sequence
 from data.processes.dataset import DatasetError, configured_path, load_config, parse_bool, read_csv_rows, resolve_repo_path
 from data.processes.freeze import verify_scientific_freeze
 from experiments.benchmark import BENCHMARK_FIELDS, BENCHMARK_SUMMARY_FIELDS
-from experiments.scoring import PREDICTION_FIELDS, score_run
+from experiments.scoring import PREDICTION_FIELDS, SCORE_FIELDS, score_run
 from experiments.statistics import ACCURACY_FIELDS, CI_FIELDS, PAIRED_FIELDS, analyze_run
 from experiments.tables import MAIN_RESULT_FIELDS, SIGNIFICANCE_FIELDS, generate_tables
 
@@ -121,6 +121,60 @@ def _benchmark_markdown(config: Mapping[str, Any], manifest: Mapping[str, Any]) 
     return "\n".join(lines)
 
 
+def _representative_examples(*, run_id: str, config: Mapping[str, Any]) -> list[str]:
+    """Return deterministic paired examples for human review, without interpretation."""
+
+    root = configured_path(config, "results_root", "experiments/results")
+    scores = [
+        row
+        for row in read_csv_rows(root / "scored" / "scores.csv", SCORE_FIELDS)
+        if row["run_id"] == run_id
+    ]
+    by_key = {(row["model_id"], row["target_id"], row["condition"]): row for row in scores}
+    model_ids = sorted({row["model_id"] for row in scores})
+    target_ids = sorted({row["target_id"] for row in scores})
+
+    def score(model_id: str, target_id: str, condition: str) -> int | None:
+        row = by_key.get((model_id, target_id, condition))
+        return None if row is None else int(row["score"])
+
+    def describe(model_id: str, target_id: str) -> str:
+        parts = []
+        for condition in ("TO", "RTC", "ITC"):
+            row = by_key[(model_id, target_id, condition)]
+            pred = row["prediction"] or "invalid"
+            parts.append(
+                f"{condition}={pred} ({'correct' if row['score'] == '1' else 'wrong'})"
+            )
+        return f"`{target_id}` — " + "; ".join(parts)
+
+    definitions = (
+        ("Real context helpful (TO wrong → RTC correct)", lambda m, t: score(m, t, "TO") == 0 and score(m, t, "RTC") == 1),
+        ("Real context distracting (TO correct → RTC wrong)", lambda m, t: score(m, t, "TO") == 1 and score(m, t, "RTC") == 0),
+        ("Irrelevant context distracting (RTC correct → ITC wrong)", lambda m, t: score(m, t, "RTC") == 1 and score(m, t, "ITC") == 0),
+        ("Irrelevant context helpful (RTC wrong → ITC correct)", lambda m, t: score(m, t, "RTC") == 0 and score(m, t, "ITC") == 1),
+    )
+
+    lines: list[str] = []
+    for model_id in model_ids:
+        lines.extend([f"### {model_id}", ""])
+        complete_targets = [
+            target_id
+            for target_id in target_ids
+            if all((model_id, target_id, c) in by_key for c in ("TO", "RTC", "ITC"))
+        ]
+        for label, predicate in definitions:
+            matches = [target_id for target_id in complete_targets if predicate(model_id, target_id)]
+            lines.append(f"- **{label}:**")
+            if not matches:
+                lines.append("  - none")
+            else:
+                for target_id in matches[:3]:
+                    lines.append("  - " + describe(model_id, target_id))
+        lines.append("")
+    return lines
+
+
 def _experiment_markdown(
     *,
     run_id: str,
@@ -130,13 +184,19 @@ def _experiment_markdown(
     root = configured_path(config, "results_root", "experiments/results")
     accuracy = [row for row in read_csv_rows(root / "statistics" / "condition_accuracy.csv", ACCURACY_FIELDS) if row["run_id"] == run_id]
     paired = [row for row in read_csv_rows(root / "statistics" / "paired_tests.csv", PAIRED_FIELDS) if row["run_id"] == run_id]
+    predictions = [row for row in read_csv_rows(root / "raw" / "predictions.csv", PREDICTION_FIELDS) if row["run_id"] == run_id]
     main = read_csv_rows(root / "tables" / "table_main_results.csv", MAIN_RESULT_FIELDS)
     significance = read_csv_rows(root / "tables" / "table_significance.csv", SIGNIFICANCE_FIELDS)
-    if not accuracy or not main:
-        raise DatasetError(f"Missing derived results for run {run_id}")
+    if not accuracy or not main or not predictions:
+        raise DatasetError(f"Missing derived/raw results for run {run_id}")
 
     model_ids = sorted({row["model_id"] for row in accuracy})
     target_counts = {int(row["n"]) for row in accuracy}
+    expected_models = sorted(key for key in manifest.get("models", {}) if key != "mistral")
+    expected_targets = int(manifest["decision"]["final_target_count"])
+    expected_rows = expected_targets * 3 * len(expected_models)
+    observed_keys = {(row["model_id"], row["trial_id"]) for row in predictions}
+    full_complete = len(observed_keys) == expected_rows and {row["model_id"] for row in predictions} == set(expected_models)
     lines = [
         "# TCE Experiment Summary",
         "",
@@ -145,6 +205,8 @@ def _experiment_markdown(
         f"- Freeze ID: `{manifest['freeze_id']}`",
         f"- Models analyzed: {len(model_ids)}",
         f"- Paired targets/model: {', '.join(str(v) for v in sorted(target_counts))}",
+        f"- Raw completion: {len(observed_keys)} / {expected_rows} frozen model × trial pairs",
+        f"- Phase-15 full-run gate: {'PASS' if full_complete else 'INCOMPLETE'}",
         "",
         "## Condition accuracy and deltas",
         "",
@@ -190,6 +252,27 @@ def _experiment_markdown(
         )
     lines.extend(
         [
+            "",
+            "## Invalid / empty response rates",
+            "",
+            "| Model | Condition | n | Invalid | Invalid rate |",
+            "|---|---|---:|---:|---:|",
+        ]
+    )
+    for row in sorted(accuracy, key=lambda r: (r["model_id"], ("TO", "RTC", "ITC").index(r["condition"]))):
+        n = int(row["n"])
+        invalid = int(row["invalid_count"])
+        rate = invalid / n if n else 0.0
+        lines.append(
+            f"| {row['model_id']} | {row['condition']} | {n} | {invalid} | {100.0 * rate:.2f}% |"
+        )
+
+    lines.extend(["", "## Representative paired examples", ""] )
+    lines.extend(_representative_examples(run_id=run_id, config=config))
+    lines.extend(
+        [
+            "These examples are deterministic review pointers selected from persisted scores; "
+            "the reporting code does not assign causal interpretation.",
             "",
             "These are measured descriptive/statistical outputs from the persisted run. "
             "No causal interpretation is inferred by the reporting code.",

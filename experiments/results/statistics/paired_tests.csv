@@ -1,1 +1,13 @@
 run_id,model_id,comparison,test,statistic,p_value,adjusted_p_value,significant,delta_accuracy
+run_5e6f780b492a,internvl,TO_vs_RTC_vs_ITC,cochran_q,1.931034483,0.3807861904,,false,
+run_5e6f780b492a,internvl,RTC_vs_TO,mcnemar,2.571428571,0.1408954236,0.4226862708,false,0.02558635394
+run_5e6f780b492a,internvl,RTC_vs_ITC,mcnemar,0.1818181818,0.7493290032,0.9114825589,false,0.008528784648
+run_5e6f780b492a,internvl,TO_vs_ITC,mcnemar,0.7272727273,0.4557412794,0.9114825589,false,-0.0170575693
+run_5e6f780b492a,llava,TO_vs_RTC_vs_ITC,cochran_q,0.8965517241,0.6387284588,,false,
+run_5e6f780b492a,llava,RTC_vs_TO,mcnemar,0.07692307692,1,1,false,-0.002132196162
+run_5e6f780b492a,llava,RTC_vs_ITC,mcnemar,0.4285714286,0.6636238098,1,false,0.006396588486
+run_5e6f780b492a,llava,TO_vs_ITC,mcnemar,0.6666666667,0.5412561893,1,false,0.008528784648
+run_5e6f780b492a,qwen,TO_vs_RTC_vs_ITC,cochran_q,4.064516129,0.1310392916,,false,
+run_5e6f780b492a,qwen,RTC_vs_TO,mcnemar,0.1525423729,0.794843654,0.794843654,false,0.006396588486
+run_5e6f780b492a,qwen,RTC_vs_ITC,mcnemar,3.169014085,0.09592363141,0.2877708942,false,0.03198294243
+run_5e6f780b492a,qwen,TO_vs_ITC,mcnemar,2.571428571,0.1408954236,0.2877708942,false,0.02558635394

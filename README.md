@@ -85,3 +85,10 @@ After the manifest exists, TCE refuses to rerun scientifically defining dataset/
 ## Phase 14 analysis pipeline
 
 Batch C implements the complete downstream analysis layer before full inference. `tce experiments report --run-id <RUN_ID>` reads persisted raw predictions only and deterministically regenerates `scores.csv`, condition accuracy, paired Cochran-Q/McNemar/Holm tests, source-video bootstrap confidence intervals, optional category summaries, paper-ready CSV tables, and Markdown benchmark/experiment/error reports. Invalid or empty model responses score 0 under the frozen rule; raw responses are never rewritten. The command never runs a VLM and can be safely rerun after presentation/reporting changes.
+
+
+## Batch D — Phases 15–16 full experiment and analysis
+
+Batch D makes `tce experiments run` operational for the Phase-13 frozen exam. The deterministic v1 run ID is `run_5e6f780b492a`; the complete workload is 469 targets × 3 conditions × 3 evaluators = 4,221 model × trial rows. The runner verifies the scientific freeze and frozen runtime, loads one evaluator at a time, persists each raw output atomically, resumes missing pairs safely, and never replaces a recorded attempt without explicit `--force`. Separate `--model` invocations share the same run ID, while selective force invalidates only that evaluator.
+
+After a complete present-model inference set, the runner automatically regenerates Phase-14 scoring, paired statistics, bootstrap intervals, tables, and reports. `tce experiments report` remains inference-free. The experiment report additionally records the full-run completion gate, invalid-response rates, and deterministic paired review examples. See `README-PHASE15-16.md`.

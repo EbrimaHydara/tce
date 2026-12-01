@@ -2053,6 +2053,8 @@ After inference, automatically score/statistically analyze/report.
 
 **Gate:** every frozen model × trial pair has a raw/scored record or explicit recorded failure.
 
+**Implemented Batch-D behavior.** `tce experiments run` now derives one deterministic run ID from the Phase-13 scientific freeze, verifies the freeze and frozen runtime/checkpoint revisions, loads one evaluator at a time, persists every trial result atomically, resumes only missing model × trial pairs, and treats explicit failures/invalid parses as durable recorded attempts. `--force` invalidates only the selected evaluator(s), with checkpoint preflight before destructive invalidation. The frozen v1 run plans 469 targets × 3 conditions × 3 evaluators = 4,221 rows. After a complete present-model set, the runner invokes the Phase-14 downstream analysis automatically; if another evaluator is partially interrupted, analysis is deferred until that evaluator resumes to complete pairing.
+
 ## Phase 16 — Analyze/report
 
 Run/re-run:
@@ -2075,6 +2077,8 @@ Review:
 - representative helpful/distracting examples.
 
 Interpretation belongs in the research/paper workflow, not by changing the benchmark.
+
+**Implemented Batch-D behavior.** Phase 16 reuses the Phase-14 inference-free analysis pipeline and adds a full raw-completion gate, invalid/empty response rates by model/condition, and deterministic paired review pointers for helpful/distracting RTC/ITC changes. These examples are generated from persisted scores as review aids only and do not alter or reinterpret the frozen benchmark.
 
 ## Phase 17 — Design paper diagrams
 
