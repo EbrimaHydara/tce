@@ -42,6 +42,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except NotImplementedError as exc:
         parser.error(str(exc))
         return 2
+    except RuntimeError as exc:
+        parser.error(str(exc))
+        return 2
 
     return int(result or 0)
 

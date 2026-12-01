@@ -28,7 +28,7 @@ The following decisions are already agreed and should remain stable unless imple
 - sampled frame images are **not** persisted; exact frame indices/timestamps are persisted instead;
 - data implementation is organized by concept under `data/processes/`;
 - model code is separated by function into **generators** and **evaluators**;
-- **Mistral-7B-Instruct-v0.3** generates insertion/omission distractors;
+- **Mistral-7B-Instruct-v0.3** directly drafts two relaxed controlled alternative descriptions; TCE applies only basic structural checks before mandatory human review;
 - **Qwen2.5-VL-7B-Instruct-AWQ**, **InternVL2.5-2B**, and **LLaVA-NeXT-Video-7B** are the evaluator VLMs;
 - generator and evaluator families remain separated so a model family does not generate the exam it later takes;
 - model checkpoints live inside the corresponding model directory but checkpoint contents are Git-ignored;
@@ -473,7 +473,7 @@ Responsibilities:
 
 - read the original UCA target annotation;
 - obtain Mistral through `models/registry.py`;
-- generate one insertion and one omission candidate;
+- generate two controlled alternative-description candidates;
 - persist generator provenance;
 - preserve generated text even when humans later edit it;
 - preserve human approval/edit status;
@@ -497,7 +497,7 @@ Owns the model-independent exam manifest.
 Responsibilities:
 
 - balance correct A/B/C positions deterministically;
-- assign insertion/omission to remaining letters;
+- assign distractor 1/distractor 2 to the remaining letters;
 - keep option order fixed across TO/RTC/ITC and across evaluator models;
 - build exactly three trial rows per retained target;
 - persist `trials.csv`;
@@ -731,24 +731,22 @@ Meaning: ITC context must come from another crime source video.
 |---|---|---:|---|
 | `target_id` | string | yes | FK → selected target |
 | `original` | string | yes | Untouched original UCA annotation |
-| `insertion` | string | yes | Raw generated insertion distractor |
-| `insertion_change` | string | yes | Generator explanation of inserted unsupported detail |
-| `omission` | string | yes | Raw generated omission distractor |
-| `omission_change` | string | yes | Generator explanation of removed detail |
+| `distractor_1` | string | yes | First raw generated controlled alternative description |
+| `distractor_2` | string | yes | Second raw generated controlled alternative description |
 | `generator_model` | string | yes | Model ID used for generation |
 | `generator_revision` | string | yes | Exact generator checkpoint revision |
 | `generation_prompt_version` | string | yes | Distractor prompt-template version |
 | `generation_seed` | int | no | Generation seed if applicable |
 | `generated_at` | datetime | yes | Generation timestamp |
 | `human_status` | string | yes | `pending`, `approved`, `rejected`, or `edited` |
-| `human_insertion` | string | no | Human-corrected insertion, if edited |
-| `human_omission` | string | no | Human-corrected omission, if edited |
-| `final_insertion` | string | no | Approved insertion actually used in the exam |
-| `final_omission` | string | no | Approved omission actually used in the exam |
+| `human_distractor_1` | string | no | Human-corrected distractor 1, if edited |
+| `human_distractor_2` | string | no | Human-corrected distractor 2, if edited |
+| `final_distractor_1` | string | no | Approved distractor 1 actually used in the exam |
+| `final_distractor_2` | string | no | Approved distractor 2 actually used in the exam |
 
 **Primary key:** `target_id`
 
-Generated and final text are deliberately stored separately so human corrections remain auditable.
+Generated and final text are deliberately stored separately so human corrections remain auditable. The generator is intentionally relaxed: exact edit spans are not part of the benchmark schema because lexical edit operations are not a scientific variable.
 
 ## 6.6 `trials.csv`
 
@@ -774,8 +772,8 @@ trial rows = 3N
 | `option_c` | string | yes | Final answer option C |
 | `correct_option` | string | yes | `A`, `B`, or `C` |
 | `correct_answer_type` | string | yes | Always `original` |
-| `insertion_option` | string | yes | Letter containing insertion distractor |
-| `omission_option` | string | yes | Letter containing omission distractor |
+| `distractor_1_option` | string | yes | Letter containing distractor 1 |
+| `distractor_2_option` | string | yes | Letter containing distractor 2 |
 | `option_seed` | int | yes | Seed governing deterministic option order |
 | `prompt_version` | string | yes | Exam prompt-template version |
 | `dataset_version` | string | yes | Frozen benchmark/dataset version |
@@ -841,8 +839,8 @@ crime_event_visibility
 annotation_match
 context_decode
 donor_separation
-insertion_accuracy
-omission_completeness
+distractor_1_accuracy
+distractor_2_accuracy
 trial_consistency
 frame_identity
 ```
@@ -914,10 +912,8 @@ Normalized generation output:
 
 ```python
 {
-    "insertion": "...",
-    "insertion_change": "...",
-    "omission": "...",
-    "omission_change": "..."
+    "distractor_1": "...",
+    "distractor_2": "...",
 }
 ```
 
@@ -933,14 +929,15 @@ Responsibilities:
 
 - load local checkpoint;
 - use 4-bit bitsandbytes according to config;
-- build the distractor-generation prompt;
+- build the relaxed alternative-description prompt;
 - run deterministic text generation;
-- require/parse structured output;
-- validate exactly one insertion and one omission;
+- require/parse structured JSON output;
+- require two non-empty, distinct alternatives that both differ from the original;
+- avoid enforcing fragile lexical-edit rules in software;
 - return normalized generator output;
 - unload/release VRAM when needed.
 
-It does not write metadata CSV files.
+It does not write metadata CSV files and it does not determine benchmark truth. Semantic correctness/plausibility is decided during Phase-8 human review.
 
 ## 8.4 `models/evaluators/base.py`
 
@@ -1143,7 +1140,7 @@ Responsibilities:
 - validate/normalize A/B/C;
 - apply invalid-output rule;
 - compute per-trial correctness;
-- identify whether a wrong answer selected insertion or omission;
+- identify whether a wrong answer selected distractor 1 or distractor 2;
 - persist `scores.csv`.
 
 ## 10.4 `experiments/statistics.py`
@@ -1262,7 +1259,7 @@ One row = one evaluator × trial after scoring.
 | `correct_option` | string | Ground truth letter |
 | `correct` | bool | Whether prediction matched |
 | `valid_response` | bool | Valid A/B/C |
-| `answer_type_selected` | string/null | `original`, `insertion`, or `omission` |
+| `answer_type_selected` | string/null | `original`, `distractor_1`, or `distractor_2` |
 | `score` | int | 1 or 0 |
 
 ## 11.5 `results/statistics/condition_accuracy.csv`
@@ -1511,9 +1508,8 @@ exam:
   correct_source: "uca_annotation"
 
   distractors:
-    types:
-      - insertion
-      - omission
+    strategy: "controlled_alternative_descriptions"
+    count: 2
     generator: "mistral"
 
   option_count: 3
@@ -1697,9 +1693,10 @@ Required review:
 
 - target annotation accurately describes `t1`;
 - target is appropriate for the anomalous/crime study;
-- insertion contains exactly one unsupported meaningful detail;
-- omission removes a meaningful detail;
-- neither distractor becomes more accurate/complete than the original;
+- each distractor contains at least one visually incorrect or unsupported detail and remains a plausible competitor;
+- each distractor remains close enough to the original event/context to be a meaningful competitor;
+- neither distractor becomes correct or more accurate than the original;
+- distractors do not rely on audio/speech content, private thoughts, motive, intent, causality, or unseen/off-screen information;
 - options remain plausible and grammatical.
 
 Generated and edited text are stored separately.
@@ -1856,8 +1853,8 @@ Review/record:
 
 - target annotation match;
 - crime-event suitability;
-- insertion validity;
-- omission validity;
+- distractor 1 validity;
+- distractor 2 validity;
 - any edits.
 
 Rerun:
@@ -2093,7 +2090,7 @@ Before submission:
 ## Exam gate
 
 - original annotation preserved;
-- one insertion + one omission;
+- two distinct controlled alternative descriptions;
 - final distractors human approved;
 - option order fixed across conditions/models;
 - answer positions balanced.

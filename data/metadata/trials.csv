@@ -1,1 +1,1 @@
-trial_id,target_id,condition,target_clip_path,context_id,before_clip_path,after_clip_path,option_a,option_b,option_c,correct_option,correct_answer_type,insertion_option,omission_option,option_seed,prompt_version,dataset_version,frozen
+trial_id,target_id,condition,target_clip_path,context_id,before_clip_path,after_clip_path,option_a,option_b,option_c,correct_option,correct_answer_type,distractor_1_option,distractor_2_option,option_seed,prompt_version,dataset_version,frozen

@@ -33,9 +33,8 @@ exam:
   correct_source: "uca_annotation"
 
   distractors:
-    types:
-      - insertion
-      - omission
+    strategy: "controlled_alternative_descriptions"
+    count: 2
     generator: "mistral"
 
   option_count: 3

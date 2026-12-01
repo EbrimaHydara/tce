@@ -71,3 +71,6 @@ models/**/checkpoint/*
 .huggingface/
 hf_cache/
 wandb/
+# Local resumability state (derived, reproducible from committed metadata)
+data/metadata/.tce-process-state.json
+

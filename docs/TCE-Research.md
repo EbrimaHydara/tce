@@ -26,10 +26,9 @@ For each selected target event, denoted **t1**, the same VLM is tested under thr
 For every target, the answer set is fixed across all conditions:
 
 - the original human-authored UCA annotation for `t1`;
-- one insertion distractor;
-- one omission distractor.
+- two controlled alternative-description distractors that remain close to the human annotation while containing one or a few visually incorrect or unsupported details.
 
-The VLM must choose the description that **most accurately and completely** describes the target event.
+The VLM must choose the description that **most accurately** describes the target event.
 
 The central control is:
 
@@ -53,7 +52,7 @@ TCE therefore compares **relevant** and **irrelevant** context while holding the
 
 ## RQ1 — Human-grounded target understanding
 
-> How accurately can general-purpose VLMs identify the human-authored description that most accurately and completely matches a short target event from anomalous/crime surveillance footage?
+> How accurately can general-purpose VLMs identify the human-authored description that most accurately matches a short target event from anomalous/crime surveillance footage?
 
 RQ1 establishes the baseline competence of each evaluated model on the target-description discrimination task.
 
@@ -76,7 +75,7 @@ TCE focuses on:
 - three paired conditions: TO, RTC, and ITC;
 - fixed local temporal context immediately before and after the target;
 - objective three-option description selection;
-- insertion and omission distractors;
+- two controlled alternative-description distractors;
 - zero-shot deterministic evaluation of three open VLM families;
 - paired accuracy analysis and statistical testing;
 - practical interpretation of relevant versus distracting temporal evidence.
@@ -180,7 +179,7 @@ A target candidate must:
 - have valid timestamps and decodable video;
 - have sufficient footage before and after the target for the planned context window;
 - visually match its UCA annotation after human inspection;
-- be suitable for constructing one meaningful insertion and one meaningful omission distractor.
+- be suitable for constructing two plausible alternative-description distractors.
 
 A provisional target-duration range of **1.5–4.0 seconds** may be used to keep events compact and computationally manageable. If benchmarking or dataset inspection shows that this range excludes too much valid material, the final range should be revised before the benchmark is frozen and then reported transparently.
 
@@ -274,22 +273,26 @@ Each target has exactly three candidate descriptions.
 
 The correct answer is the untouched original UCA human annotation associated with `t1`.
 
-## 9.2 Insertion distractor
+## 9.2 Controlled alternative-description distractors
 
-The insertion distractor minimally modifies the original annotation by adding exactly one plausible but visually unsupported semantic detail, such as:
+Each target has two model-assisted distractors. A distractor should describe broadly the same scene/event context and remain similar in style and level of detail to the human annotation, but it must contain at least one visually incorrect or unsupported detail. The generator may make one or a few related visible changes and may paraphrase naturally; exact lexical editing is not required.
 
-- an extra person;
-- an extra object;
-- an unsupported action;
-- an unsupported visible consequence.
+Useful changes may involve:
 
-It should preserve the rest of the event description as closely as possible.
+- actors or actor attributes;
+- objects;
+- visible actions;
+- quantities;
+- directions or locations;
+- visible outcomes or consequences.
 
-## 9.3 Omission distractor
+The two distractors must be distinct from the original and from each other. They should remain plausible enough that the VLM must inspect the target footage rather than exploit obviously broken language.
 
-The omission distractor removes exactly one important visible semantic detail from the original annotation without adding a replacement fact.
+## 9.3 Relaxed generation strategy
 
-Because the resulting sentence may remain partially true, the question asks for the option that **most accurately and completely** describes the target event.
+Mistral drafts the two alternative sentences directly. TCE performs only basic structural checks: both outputs must be present, different from the original, and different from each other. TCE does **not** require exact span replacement, one-word edits, token-count equality, or a fixed insertion/omission error type.
+
+This deliberately shifts semantic quality control to the human-grounding stage instead of encoding fragile lexical rules in software. The same approved answer set is then reused unchanged across TO, RTC, and ITC, so target-specific distractor difficulty is held constant within the paired context comparison.
 
 ## 9.4 Distractor generator
 
@@ -301,17 +304,18 @@ mistralai/Mistral-7B-Instruct-v0.3
 
 Mistral is deliberately outside the three model families being evaluated. This reduces concern that an evaluated model family generated its own exam material.
 
-Generation should be deterministic and structured. The generator produces candidate insertion/omission text; it does **not** determine the final benchmark truth.
+Generation is deterministic and structured. The model returns two candidate alternative descriptions; it does **not** determine the final benchmark truth.
 
 ## 9.5 Human validation
 
 Every final target and its answer set must be inspected so that:
 
-- the original annotation is the best description of the target;
-- the insertion contains one unsupported detail;
-- the omission is materially less complete;
-- neither distractor accidentally becomes a better description;
-- all options remain grammatical and plausible;
+- the original annotation remains the best description of the target;
+- both distractors are grammatical and plausible;
+- each distractor contains at least one visually incorrect or unsupported detail;
+- each distractor remains sufficiently close to the original event/context to be a meaningful competitor;
+- neither distractor accidentally becomes correct or more accurate than the original;
+- distractors do not depend on audio/speech content, private thoughts, motives, intent, causality, or unseen/off-screen information;
 - the target itself is appropriate for the anomalous/crime-only study.
 
 The benchmark is therefore **human-grounded**, even though a text model assists distractor drafting.
@@ -365,7 +369,7 @@ Recommended task wording:
 ```text
 You are evaluating a target event in surveillance footage.
 
-Choose the option that most accurately and completely describes the TARGET event.
+Choose the option that most accurately describes the TARGET event.
 The footage before and after the target, if present, is context only.
 
 Target interval: {target_start_in_input:.2f}s to {target_end_in_input:.2f}s
@@ -501,10 +505,10 @@ Non-significance must not be described as proof of no effect.
 The manuscript should use approximately three contributions:
 
 1. **Controlled temporal-context evaluation.** A paired protocol comparing target-only, relevant temporal context, and irrelevant temporal context while holding the target event and answer set fixed.
-2. **Human-grounded crime-surveillance benchmark construction.** Original UCA target descriptions serve as the correct answers while minimally modified insertion/omission alternatives create controlled detail-discrimination trials.
+2. **Human-grounded crime-surveillance benchmark construction.** Original UCA target descriptions serve as the correct answers while two plausible controlled alternative descriptions create detail-discrimination trials.
 3. **Cross-family empirical evidence and deployment guidance.** Three open VLM families reveal whether surrounding footage helps, has no effect, or distracts target-event understanding.
 
-Do not claim that insertion/omission distractors themselves are novel.
+Do not claim that generated distractor descriptions themselves are novel.
 
 ---
 
@@ -535,7 +539,7 @@ UCA provides human temporal descriptions, but boundaries and sentence detail may
 
 ## Distractor construction
 
-Insertion/omission distractors are controlled artificial alternatives. They test detail discrimination rather than unconstrained natural-language generation.
+Controlled alternative-description distractors are artificial candidates. Their difficulty and degree of rewriting may vary across targets, so final answer sets require human review. Because each target uses the identical approved answer set across TO, RTC, and ITC, this target-specific difficulty is held constant within the paired context comparison.
 
 ## Context-window definition
 
@@ -567,7 +571,7 @@ VLM outputs should not be treated as evidence of guilt, intent, or identity. Pra
 
 ## Draft abstract template
 
-> Short surveillance events are often interpreted within the footage that surrounds them, yet it remains unclear whether current vision-language models (VLMs) benefit from temporally relevant context or are distracted by additional video. We introduce Temporal Context Evaluation (TCE), a controlled human-grounded study using UCA annotations of anomalous UCF-Crime surveillance videos. For each target event, VLMs select the description that most accurately and completely matches the target from the original human-authored annotation and two minimally altered distractors. We evaluate each target under three paired conditions: target only, relevant temporal context from the same source video, and irrelevant temporal context imported from another anomalous/crime source video. The target frames and answer options remain fixed across conditions, allowing the effect of context relevance to be isolated. We evaluate three open VLM families and report paired accuracy differences and statistical tests. [RESULT SENTENCES]. Our findings show [PRACTICAL INTERPRETATION], providing evidence for how temporal context should be selected when VLMs are used to interpret short surveillance events.
+> Short surveillance events are often interpreted within the footage that surrounds them, yet it remains unclear whether current vision-language models (VLMs) benefit from temporally relevant context or are distracted by additional video. We introduce Temporal Context Evaluation (TCE), a controlled human-grounded study using UCA annotations of anomalous UCF-Crime surveillance videos. For each target event, VLMs select the description that most accurately matches the target from the original human-authored annotation and two minimally altered distractors. We evaluate each target under three paired conditions: target only, relevant temporal context from the same source video, and irrelevant temporal context imported from another anomalous/crime source video. The target frames and answer options remain fixed across conditions, allowing the effect of context relevance to be isolated. We evaluate three open VLM families and report paired accuracy differences and statistical tests. [RESULT SENTENCES]. Our findings show [PRACTICAL INTERPRETATION], providing evidence for how temporal context should be selected when VLMs are used to interpret short surveillance events.
 
 ## Six-page structure
 
@@ -663,8 +667,7 @@ Use consistently:
 - **Irrelevant Temporal Context (ITC)**;
 - **context donor** = source video supplying `t0_j` and `t2_j` for ITC;
 - **human-grounded description** = original UCA annotation;
-- **insertion distractor**;
-- **omission distractor**;
+- **controlled alternative-description distractor**;
 - **context relevance effect** = RTC–ITC difference.
 
 Avoid switching among “shuffled context,” “fake context,” “false context,” and “irrelevant context.” The formal term is **Irrelevant Temporal Context (ITC)**. “Shuffled” may describe the construction procedure but not the condition name.
@@ -710,13 +713,13 @@ Global seed:
 42 unless deliberately revised before freeze
 
 Answer options:
-original UCA + insertion + omission
+original UCA + two controlled alternative descriptions
 
 Distractor generator:
 mistralai/Mistral-7B-Instruct-v0.3
 
 Correct-option wording:
-most accurately and completely describes the target event
+most accurately describes the target event
 
 Frame plan:
 current default 16 target + 8 before + 8 after for context conditions

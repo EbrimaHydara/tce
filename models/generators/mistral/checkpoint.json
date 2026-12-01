@@ -3,9 +3,9 @@
   "model_id": "mistralai/Mistral-7B-Instruct-v0.3",
   "role": "distractor_generator",
   "family": "mistral",
-  "revision": null,
+  "revision": "c170c708c41dac9275d15a8fff4eca08d52bab71",
   "local_path": "models/generators/mistral/checkpoint",
   "quantization": "bnb_4bit",
   "precision": "float16",
-  "downloaded": false
+  "downloaded": true
 }
