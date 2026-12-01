@@ -2032,6 +2032,8 @@ Verify:
 
 **Gate:** analysis pipeline works before expensive full inference.
 
+**Implemented Batch-C behavior.** `tce experiments report` now reparses the exact persisted raw response with the same conservative A/B/C parser used by the evaluators, applies the frozen invalid-response-as-zero rule, requires complete TO/RTC/ITC target pairing for statistical analysis, computes Cochran Q and exact two-sided McNemar tests with Holm correction, performs deterministic source-video bootstrap confidence intervals using the configured seed/resample count, derives category summaries/tables, and regenerates Markdown reports without invoking inference. The Phase-14 implementation changes no Phase-13 frozen scientific artifact or configuration value.
+
 ## Phase 15 — Run full experiment
 
 Run:

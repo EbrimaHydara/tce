@@ -30,11 +30,14 @@ def register_parser(subparsers: argparse._SubParsersAction) -> argparse.Argument
     run_parser.add_argument("--verbose", action="store_true")
     run_parser.set_defaults(_handler=_run_not_implemented)
 
-    report_parser = exp_subparsers.add_parser("report", help="Regenerate scoring/statistics/tables/reports only.")
+    report_parser = exp_subparsers.add_parser(
+        "report",
+        help="Regenerate scoring/statistics/tables/reports from persisted raw predictions only.",
+    )
     report_parser.add_argument("--run-id", default=None, help="Experiment run identifier.")
     report_parser.add_argument("--config", type=Path, default=Path("configs/tce.yaml"))
     report_parser.add_argument("--verbose", action="store_true")
-    report_parser.set_defaults(_handler=_report_not_implemented)
+    report_parser.set_defaults(_handler=_report)
 
     exp_parser.set_defaults(_handler=lambda _args: _print_help(exp_parser))
     return exp_parser
@@ -76,5 +79,20 @@ def _run_not_implemented(_args: argparse.Namespace) -> int:
     raise NotImplementedError("Full experiment execution is implemented in Phase 15.")
 
 
-def _report_not_implemented(_args: argparse.Namespace) -> int:
-    raise NotImplementedError("Reporting execution is implemented in Phase 14.")
+def _report(args: argparse.Namespace) -> int:
+    from experiments.reporting import generate_reports
+
+    result = generate_reports(
+        run_id=args.run_id,
+        config_path=args.config,
+        verbose=args.verbose,
+    )
+    print(
+        f"[done] report {result.run_id}: "
+        f"{result.scored_rows} scored rows; {result.invalid_rows} invalid; "
+        f"{result.model_count} model(s) × {result.target_count} paired target(s)"
+    )
+    print(f"  experiment : {result.experiment_summary_path}")
+    print(f"  errors     : {result.error_summary_path}")
+    print(f"  benchmark  : {result.benchmark_report_path}")
+    return 0

@@ -46,7 +46,7 @@ Scientific frame selection is model-independent. Model-specific preprocessing re
 
 The final benchmark version must correspond to one frozen configuration and Git commit.
 
-## Implementation status (Phases 4–13)
+## Implementation status (Phases 4–14)
 
 The repository implements the complete pre-benchmark data workflow and evaluator benchmark layer:
 
@@ -81,3 +81,7 @@ The final Phase-12 benchmark ID is `bench_fb262b2a92a0`. It evaluates 20 target 
 Phase 13 therefore retains all 469 human-approved selected targets. The scientific freeze is recorded in `data/metadata/scientific_freeze_v1.json` by the `freeze` data stage. The manifest hashes the frozen metadata/config, binds the exact model revisions and quantization choices, and binds only the selected Phase-12 benchmark evidence even if unrelated benchmark runs are added later.
 
 After the manifest exists, TCE refuses to rerun scientifically defining dataset/exam stages for benchmark version `v1`. A scientific change requires a new `project.benchmark_version`, a new freeze-manifest path, and a new benchmark before a replacement configuration can be frozen.
+
+## Phase 14 analysis pipeline
+
+Batch C implements the complete downstream analysis layer before full inference. `tce experiments report --run-id <RUN_ID>` reads persisted raw predictions only and deterministically regenerates `scores.csv`, condition accuracy, paired Cochran-Q/McNemar/Holm tests, source-video bootstrap confidence intervals, optional category summaries, paper-ready CSV tables, and Markdown benchmark/experiment/error reports. Invalid or empty model responses score 0 under the frozen rule; raw responses are never rewritten. The command never runs a VLM and can be safely rerun after presentation/reporting changes.
