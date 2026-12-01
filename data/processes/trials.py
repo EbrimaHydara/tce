@@ -60,7 +60,15 @@ def _metadata_root(config: Mapping[str, Any]) -> Path:
     return configured_path(config, "metadata_root", "data/metadata")
 
 
-def _retained_inputs(config: Mapping[str, Any]) -> tuple[list[dict[str, str]], dict[str, dict[str, str]], dict[tuple[str, str], dict[str, str]]]:
+def _retained_inputs(
+    config: Mapping[str, Any],
+) -> tuple[
+    list[dict[str, str]],
+    dict[str, dict[str, str]],
+    dict[tuple[str, str], dict[str, str]],
+]:
+    """Load the exact human-approved inputs allowed to define the exam."""
+
     root = _metadata_root(config)
     target_rows = read_csv_rows(root / "targets.csv", TARGET_FIELDS)
     targets = [
@@ -71,20 +79,53 @@ def _retained_inputs(config: Mapping[str, Any]) -> tuple[list[dict[str, str]], d
         and parse_bool(row["crime_event_confirmed"])
         and row["target_clip_path"]
     ]
+    target_ids = [row["target_id"] for row in targets]
+    if len(target_ids) != len(set(target_ids)):
+        raise DatasetError("Selected approved targets contain duplicate target_id values")
+
     distractor_rows = read_csv_rows(root / "distractors.csv", DISTRACTOR_FIELDS)
-    distractors = {
-        row["target_id"]: row
-        for row in distractor_rows
-        if row["human_status"] in {"approved", "edited"}
-        and row["final_distractor_1"]
-        and row["final_distractor_2"]
-    }
+    distractors: dict[str, dict[str, str]] = {}
+    for row in distractor_rows:
+        target_id = row["target_id"]
+        if target_id in distractors:
+            raise DatasetError(f"Duplicate distractor record for target {target_id}")
+        if (
+            row["human_status"] in {"approved", "edited"}
+            and row["final_distractor_1"]
+            and row["final_distractor_2"]
+        ):
+            distractors[target_id] = row
+
     context_rows = read_csv_rows(root / "contexts.csv", CONTEXT_FIELDS)
-    contexts = {
-        (row["target_id"], row["condition"]): row
-        for row in context_rows
-        if row["condition"] in {"RTC", "ITC"} and parse_bool(row["validated"])
-    }
+    contexts: dict[tuple[str, str], dict[str, str]] = {}
+    for row in context_rows:
+        if row["condition"] not in {"RTC", "ITC"} or not parse_bool(row["validated"]):
+            continue
+        key = (row["target_id"], row["condition"])
+        if key in contexts:
+            raise DatasetError(
+                f"Duplicate validated {row['condition']} context for target {row['target_id']}"
+            )
+        contexts[key] = row
+
+    selected_ids = set(target_ids)
+    missing_distractors = sorted(selected_ids - set(distractors))
+    if missing_distractors:
+        raise DatasetError(
+            "Human-approved targets are missing final distractors: "
+            + ", ".join(missing_distractors[:10])
+        )
+    missing_contexts = [
+        f"{target_id}:{condition}"
+        for target_id in sorted(selected_ids)
+        for condition in ("RTC", "ITC")
+        if (target_id, condition) not in contexts
+    ]
+    if missing_contexts:
+        raise DatasetError(
+            "Human-approved targets are missing validated contexts: "
+            + ", ".join(missing_contexts[:10])
+        )
     return targets, distractors, contexts
 
 
@@ -139,6 +180,11 @@ def build_trials(
     config = load_config(config_path)
     root = _metadata_root(config)
     output = root / "trials.csv"
+    exam_cfg = config.get("exam", {}) if isinstance(config.get("exam", {}), Mapping) else {}
+    if int(exam_cfg.get("option_count", 3)) != 3:
+        raise DatasetError("TCE Phase 9 requires exam.option_count=3")
+    if str(exam_cfg.get("correct_source", "uca_annotation")) != "uca_annotation":
+        raise DatasetError("TCE Phase 9 requires exam.correct_source=uca_annotation")
     targets, distractors, contexts = _retained_inputs(config)
     if not targets:
         raise DatasetError("No human-approved retained targets are available for trial construction")

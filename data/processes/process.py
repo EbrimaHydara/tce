@@ -28,7 +28,13 @@ from .distractors import DISTRACTOR_FIELDS, generate_distractors
 from .frames import FRAME_FIELDS, build_frame_sampling
 from .targets import TARGET_FIELDS, build_targets
 from .trials import TRIAL_FIELDS, build_trials, freeze_trials
-from .validation import VALIDATION_FIELDS, human_review_state, validate_all
+from .validation import (
+    VALIDATION_FIELDS,
+    human_review_state,
+    validate_all,
+    validate_frames,
+    validate_trials,
+)
 
 STAGES = (
     "dataset",
@@ -258,6 +264,51 @@ def _output_fingerprint(stage: str, config: Mapping[str, Any]) -> str:
     raise DatasetError(f"Unknown process stage: {stage}")
 
 
+def _validation_manifest_complete(config: Mapping[str, Any]) -> bool:
+    """Check that Phase-10 automated validation coverage exists and is passing."""
+
+    root = _metadata_root(config)
+    rows = read_csv_rows(root / "validation.csv", VALIDATION_FIELDS)
+    auto = [row for row in rows if row["validator"] == "tce_auto_v1"]
+    if not auto or any(row["status"] == "rejected" for row in auto):
+        return False
+
+    selected_ids = {
+        row["target_id"]
+        for row in read_csv_rows(root / "targets.csv", TARGET_FIELDS)
+        if parse_bool(row["selected"])
+    }
+    context_ids = {row["context_id"] for row in read_csv_rows(root / "contexts.csv", CONTEXT_FIELDS)}
+    trial_ids = {row["trial_id"] for row in read_csv_rows(root / "trials.csv", TRIAL_FIELDS)}
+
+    def entities(validation_type: str, entity_type: str) -> set[str]:
+        return {
+            row["entity_id"]
+            for row in auto
+            if row["validation_type"] == validation_type
+            and row["entity_type"] == entity_type
+            and row["status"] in {"approved", "warning", "edited"}
+        }
+
+    if not selected_ids:
+        return False
+    if entities("target_timestamp_clip_annotation_and_human_review", "target") != selected_ids:
+        return False
+    if entities("context_decode_and_donor_separation", "context") != context_ids:
+        return False
+    if entities("controlled_alternative_accuracy", "distractor") != selected_ids:
+        return False
+    if entities("trial_completeness_and_option_consistency", "target") != selected_ids:
+        return False
+    if entities("canonical_frame_equality_and_budgets", "target") != selected_ids:
+        return False
+    if "trials.csv" not in entities("trial_manifest_coverage_and_answer_balance", "trial"):
+        return False
+    if "frame_sampling.csv" not in entities("frame_manifest_coverage", "trial"):
+        return False
+    return trial_ids != set()
+
+
 def _stage_valid(stage: str, config: Mapping[str, Any], config_path: str = "configs/tce.yaml") -> bool:
     root = _metadata_root(config)
     try:
@@ -291,17 +342,43 @@ def _stage_valid(stage: str, config: Mapping[str, Any], config_path: str = "conf
         if stage == "trials":
             rows = read_csv_rows(root / "trials.csv", TRIAL_FIELDS)
             approved = [
-                row for row in read_csv_rows(root / "targets.csv", TARGET_FIELDS)
-                if parse_bool(row["selected"]) and row["validation_status"] == "approved" and parse_bool(row["crime_event_confirmed"])
+                row
+                for row in read_csv_rows(root / "targets.csv", TARGET_FIELDS)
+                if parse_bool(row["selected"])
+                and row["validation_status"] == "approved"
+                and parse_bool(row["crime_event_confirmed"])
             ]
-            return bool(approved) and len(rows) == 3 * len(approved)
+            if not approved or len(rows) != 3 * len(approved):
+                return False
+            return not any(
+                event["status"] == "rejected"
+                for event in validate_trials(config=config)
+            )
         if stage == "frames":
-            return bool(read_csv_rows(root / "frame_sampling.csv", FRAME_FIELDS))
+            rows = read_csv_rows(root / "frame_sampling.csv", FRAME_FIELDS)
+            if not rows:
+                return False
+            return not any(
+                event["status"] == "rejected"
+                for event in validate_frames(config=config)
+            )
         if stage == "validation":
-            return bool(read_csv_rows(root / "validation.csv", VALIDATION_FIELDS))
+            return _validation_manifest_complete(config)
         if stage == "freeze":
             rows = read_csv_rows(root / "trials.csv", TRIAL_FIELDS)
-            return bool(rows) and all(parse_bool(row["frozen"]) for row in rows)
+            approved = [
+                row
+                for row in read_csv_rows(root / "targets.csv", TARGET_FIELDS)
+                if parse_bool(row["selected"])
+                and row["validation_status"] == "approved"
+                and parse_bool(row["crime_event_confirmed"])
+            ]
+            return (
+                bool(approved)
+                and len(rows) == 3 * len(approved)
+                and all(parse_bool(row["frozen"]) for row in rows)
+                and _validation_manifest_complete(config)
+            )
     except Exception:
         return False
     return False

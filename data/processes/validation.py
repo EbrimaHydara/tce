@@ -14,9 +14,12 @@ from .dataset import (
     SOURCE_FIELDS,
     atomic_write_csv,
     configured_path,
+    dataset_version,
+    derive_seed,
     load_config,
     parse_bool,
     probe_video,
+    project_seed,
     read_csv_rows,
     resolve_repo_path,
     stable_id,
@@ -24,7 +27,7 @@ from .dataset import (
 from .distractors import DISTRACTOR_FIELDS
 from .frames import FRAME_FIELDS
 from .targets import TARGET_FIELDS
-from .trials import CONDITIONS, TRIAL_FIELDS
+from .trials import CONDITIONS, PROMPT_VERSION, TRIAL_FIELDS
 
 VALIDATION_FIELDS = (
     "validation_id",
@@ -357,77 +360,335 @@ def validate_distractors(*, config: Mapping[str, Any]) -> list[dict[str, str]]:
 
 
 def validate_trials(*, config: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Validate the complete model-independent three-condition exam manifest."""
+
     root = _metadata_root(config)
     rows = read_csv_rows(root / "trials.csv", TRIAL_FIELDS)
+    targets = {
+        row["target_id"]: row
+        for row in read_csv_rows(root / "targets.csv", TARGET_FIELDS)
+        if parse_bool(row["selected"])
+        and row["validation_status"] == "approved"
+        and parse_bool(row["crime_event_confirmed"])
+    }
+    distractors = {
+        row["target_id"]: row
+        for row in read_csv_rows(root / "distractors.csv", DISTRACTOR_FIELDS)
+        if row["human_status"] in {"approved", "edited"}
+    }
+    contexts = {
+        (row["target_id"], row["condition"]): row
+        for row in read_csv_rows(root / "contexts.csv", CONTEXT_FIELDS)
+        if row["condition"] in {"RTC", "ITC"}
+    }
+
+    events: list[dict[str, str]] = []
     by_target: defaultdict[str, list[dict[str, str]]] = defaultdict(list)
+    trial_id_counts = Counter(row["trial_id"] for row in rows)
     for row in rows:
         by_target[row["target_id"]].append(row)
-    events: list[dict[str, str]] = []
-    for target_id, target_rows in by_target.items():
-        baseline = target_rows[0] if target_rows else None
-        target_reasons: list[str] = []
-        if {row["condition"] for row in target_rows} != set(CONDITIONS) or len(target_rows) != 3:
-            target_reasons.append("target_does_not_have_exactly_three_conditions")
-        if baseline:
-            option_signature = tuple(baseline[key] for key in ("option_a", "option_b", "option_c", "correct_option", "distractor_1_option", "distractor_2_option"))
-            for row in target_rows:
-                if tuple(row[key] for key in ("option_a", "option_b", "option_c", "correct_option", "distractor_1_option", "distractor_2_option")) != option_signature:
-                    target_reasons.append("option_order_differs_across_conditions")
-                letters = {row["correct_option"], row["distractor_1_option"], row["distractor_2_option"]}
-                if letters != {"A", "B", "C"}:
-                    target_reasons.append("invalid_option_letter_assignment")
-                if row["correct_answer_type"] != "original":
-                    target_reasons.append("correct_answer_type_not_original")
-                if row["condition"] == "TO" and (row["context_id"] or row["before_clip_path"] or row["after_clip_path"]):
-                    target_reasons.append("to_contains_context")
-                if row["condition"] != "TO" and (not row["context_id"] or not row["before_clip_path"] or not row["after_clip_path"]):
-                    target_reasons.append("context_condition_missing_context_paths")
-        status = "approved" if not target_reasons else "rejected"
-        reason = ";".join(sorted(set(target_reasons)))
+
+    expected_targets = set(targets)
+    observed_targets = set(by_target)
+    global_reasons: list[str] = []
+    if observed_targets != expected_targets:
+        missing = sorted(expected_targets - observed_targets)
+        extra = sorted(observed_targets - expected_targets)
+        if missing:
+            global_reasons.append(f"missing_trial_targets={','.join(missing[:10])}")
+        if extra:
+            global_reasons.append(f"unknown_trial_targets={','.join(extra[:10])}")
+    if len(rows) != 3 * len(expected_targets):
+        global_reasons.append(
+            f"trial_row_count={len(rows)} expected={3 * len(expected_targets)}"
+        )
+    duplicate_trial_ids = sorted(tid for tid, count in trial_id_counts.items() if count != 1)
+    if duplicate_trial_ids:
+        global_reasons.append(
+            f"duplicate_trial_ids={','.join(duplicate_trial_ids[:10])}"
+        )
+
+    correct_counts = Counter()
+    version = dataset_version(config)
+    seed = project_seed(config)
+
+    for target_id in sorted(expected_targets | observed_targets):
+        target_rows = by_target.get(target_id, [])
+        target = targets.get(target_id)
+        distractor = distractors.get(target_id)
+        reasons: list[str] = []
+
+        if target is None:
+            reasons.append("trial_target_not_retained")
+        if distractor is None:
+            reasons.append("approved_distractor_record_missing")
+        conditions = [row["condition"] for row in target_rows]
+        if len(target_rows) != 3 or set(conditions) != set(CONDITIONS):
+            reasons.append("target_does_not_have_exactly_three_conditions")
+        if any(conditions.count(condition) != 1 for condition in CONDITIONS):
+            reasons.append("duplicate_or_missing_trial_condition")
+
+        baseline_signature: tuple[str, ...] | None = None
         for row in target_rows:
-            events.append(_auto_event("trial", row["trial_id"], "trial_completeness_and_option_consistency", status, reason=reason))
+            condition = row["condition"]
+            if condition not in CONDITIONS:
+                reasons.append("invalid_trial_condition")
+                continue
+
+            expected_id = stable_id("trl", target_id, condition, version)
+            if row["trial_id"] != expected_id:
+                reasons.append("unstable_or_wrong_trial_id")
+            if trial_id_counts[row["trial_id"]] != 1:
+                reasons.append("duplicate_trial_id")
+            if row["dataset_version"] != version:
+                reasons.append("dataset_version_mismatch")
+            if row["prompt_version"] != PROMPT_VERSION:
+                reasons.append("prompt_version_mismatch")
+            if row["correct_answer_type"] != "original":
+                reasons.append("correct_answer_type_not_original")
+            if row["frozen"].strip().lower() not in {"true", "false"}:
+                reasons.append("invalid_frozen_boolean")
+
+            expected_option_seed = str(derive_seed(seed, target_id, "options"))
+            if row["option_seed"] != expected_option_seed:
+                reasons.append("option_seed_mismatch")
+
+            option_signature = tuple(
+                row[key]
+                for key in (
+                    "option_a",
+                    "option_b",
+                    "option_c",
+                    "correct_option",
+                    "distractor_1_option",
+                    "distractor_2_option",
+                    "option_seed",
+                )
+            )
+            if baseline_signature is None:
+                baseline_signature = option_signature
+            elif option_signature != baseline_signature:
+                reasons.append("option_order_differs_across_conditions")
+
+            letters = {
+                row["correct_option"],
+                row["distractor_1_option"],
+                row["distractor_2_option"],
+            }
+            if letters != {"A", "B", "C"}:
+                reasons.append("invalid_option_letter_assignment")
+            else:
+                correct_counts[row["correct_option"]] += 1
+
+            options = {
+                "A": row["option_a"],
+                "B": row["option_b"],
+                "C": row["option_c"],
+            }
+            if target is not None:
+                if row["target_clip_path"] != target["target_clip_path"]:
+                    reasons.append("target_clip_path_mismatch")
+                if options.get(row["correct_option"]) != target["annotation"]:
+                    reasons.append("correct_option_does_not_point_to_original")
+            if distractor is not None:
+                if options.get(row["distractor_1_option"]) != distractor["final_distractor_1"]:
+                    reasons.append("distractor_1_option_text_mismatch")
+                if options.get(row["distractor_2_option"]) != distractor["final_distractor_2"]:
+                    reasons.append("distractor_2_option_text_mismatch")
+                expected_texts = {
+                    distractor["original"],
+                    distractor["final_distractor_1"],
+                    distractor["final_distractor_2"],
+                }
+                if set(options.values()) != expected_texts or len(set(options.values())) != 3:
+                    reasons.append("trial_options_do_not_match_final_answer_set")
+
+            if condition == "TO":
+                if row["context_id"] or row["before_clip_path"] or row["after_clip_path"]:
+                    reasons.append("to_contains_context")
+            else:
+                context = contexts.get((target_id, condition))
+                if context is None:
+                    reasons.append(f"{condition.lower()}_context_missing")
+                else:
+                    if row["context_id"] != context["context_id"]:
+                        reasons.append("context_id_mismatch")
+                    if row["before_clip_path"] != context["before_clip_path"]:
+                        reasons.append("before_clip_path_mismatch")
+                    if row["after_clip_path"] != context["after_clip_path"]:
+                        reasons.append("after_clip_path_mismatch")
+
+        status = "approved" if not reasons else "rejected"
+        reason = ";".join(sorted(set(reasons)))
+        entity_id = target_id if target_id else "<empty-target-id>"
+        events.append(
+            _auto_event(
+                "target",
+                entity_id,
+                "trial_completeness_and_option_consistency",
+                status,
+                reason=reason,
+            )
+        )
+
+    # The deterministic round-robin assignment must differ by no more than one
+    # target per answer letter. Count one condition per target, not all three.
+    per_target_correct = Counter()
+    for target_id, target_rows in by_target.items():
+        if target_rows:
+            letters = {row["correct_option"] for row in target_rows}
+            if len(letters) == 1:
+                per_target_correct[next(iter(letters))] += 1
+    counts = [per_target_correct.get(letter, 0) for letter in ("A", "B", "C")]
+    if expected_targets and (sum(counts) != len(expected_targets) or max(counts) - min(counts) > 1):
+        global_reasons.append(
+            f"unbalanced_correct_positions=A:{counts[0]},B:{counts[1]},C:{counts[2]}"
+        )
+
+    events.append(
+        _auto_event(
+            "trial",
+            "trials.csv",
+            "trial_manifest_coverage_and_answer_balance",
+            "approved" if not global_reasons else "rejected",
+            reason=";".join(global_reasons),
+            notes=(
+                f"targets={len(expected_targets)}; trials={len(rows)}; "
+                f"correct_positions=A:{counts[0]},B:{counts[1]},C:{counts[2]}"
+            ),
+        )
+    )
     if not rows:
-        events.append(_auto_event("trial", "trials.csv", "trial_completeness_and_option_consistency", "rejected", reason="empty_trials_manifest"))
+        events.append(
+            _auto_event(
+                "trial",
+                "trials.csv",
+                "trial_completeness_and_option_consistency",
+                "rejected",
+                reason="empty_trials_manifest",
+            )
+        )
     return events
 
 
 def validate_frames(*, config: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Validate canonical frame budgets, provenance and paired target identity."""
+
     root = _metadata_root(config)
     trials = read_csv_rows(root / "trials.csv", TRIAL_FIELDS)
     frame_rows = read_csv_rows(root / "frame_sampling.csv", FRAME_FIELDS)
+    trial_map = {row["trial_id"]: row for row in trials}
     by_trial_segment: defaultdict[tuple[str, str], list[dict[str, str]]] = defaultdict(list)
+    composite_counts = Counter()
     for row in frame_rows:
         by_trial_segment[(row["trial_id"], row["segment"])].append(row)
-    trial_map = {row["trial_id"]: row for row in trials}
+        composite_counts[(row["trial_id"], row["segment"], row["frame_order"])] += 1
+
     frames_cfg = config.get("frames", {}) if isinstance(config.get("frames", {}), Mapping) else {}
+    method = str(frames_cfg.get("sampling_method", "uniform_centers"))
     target_budget = int(frames_cfg.get("target_frames", 16))
     before_budget = int(frames_cfg.get("before_frames", 8))
     after_budget = int(frames_cfg.get("after_frames", 8))
     events: list[dict[str, str]] = []
 
+    global_reasons: list[str] = []
+    unknown_trial_ids = sorted({row["trial_id"] for row in frame_rows} - set(trial_map))
+    if unknown_trial_ids:
+        global_reasons.append(f"unknown_trial_ids={','.join(unknown_trial_ids[:10])}")
+    duplicate_keys = [key for key, count in composite_counts.items() if count != 1]
+    if duplicate_keys:
+        global_reasons.append(f"duplicate_frame_keys={len(duplicate_keys)}")
+
     by_target: defaultdict[str, list[dict[str, str]]] = defaultdict(list)
     for trial in trials:
         by_target[trial["target_id"]].append(trial)
-    for target_id, target_trials in by_target.items():
+
+    expected_rows = 0
+    for trial in trials:
+        expected_rows += target_budget
+        if trial["condition"] != "TO":
+            expected_rows += before_budget + after_budget
+    if len(frame_rows) != expected_rows:
+        global_reasons.append(f"frame_row_count={len(frame_rows)} expected={expected_rows}")
+
+    for target_id, target_trials in sorted(by_target.items()):
         reasons: list[str] = []
-        target_signatures: list[tuple[tuple[str, str, str], ...]] = []
+        target_signatures: list[tuple[tuple[str, str, str, str], ...]] = []
+        if len(target_trials) != 3 or {row["condition"] for row in target_trials} != set(CONDITIONS):
+            reasons.append("target_trial_conditions_incomplete")
+
         for trial in target_trials:
-            target_rows = sorted(by_trial_segment[(trial["trial_id"], "target")], key=lambda row: int(row["frame_order"]))
-            if len(target_rows) != target_budget:
-                reasons.append(f"{trial['condition']}_target_frame_count")
-            target_signatures.append(
-                tuple((row["frame_index"], row["timestamp_sec"], row["source_clip_path"]) for row in target_rows)
-            )
-            if trial["condition"] == "TO":
-                if by_trial_segment[(trial["trial_id"], "before")] or by_trial_segment[(trial["trial_id"], "after")]:
-                    reasons.append("to_has_context_frames")
-            else:
-                if len(by_trial_segment[(trial["trial_id"], "before")]) != before_budget:
-                    reasons.append(f"{trial['condition']}_before_frame_count")
-                if len(by_trial_segment[(trial["trial_id"], "after")]) != after_budget:
-                    reasons.append(f"{trial['condition']}_after_frame_count")
-        if target_signatures and len(set(target_signatures)) != 1:
+            trial_id = trial["trial_id"]
+            condition = trial["condition"]
+            expected_segments = {"target"} if condition == "TO" else {"before", "target", "after"}
+            observed_segments = {
+                segment
+                for (tid, segment), rows_for_segment in by_trial_segment.items()
+                if tid == trial_id and rows_for_segment
+            }
+            if observed_segments != expected_segments:
+                reasons.append(f"{condition}_segment_set_mismatch")
+
+            for segment, budget, expected_path in (
+                ("target", target_budget, trial["target_clip_path"]),
+                ("before", before_budget, trial["before_clip_path"]),
+                ("after", after_budget, trial["after_clip_path"]),
+            ):
+                segment_rows = sorted(
+                    by_trial_segment[(trial_id, segment)],
+                    key=lambda row: int(row["frame_order"]),
+                )
+                if segment not in expected_segments:
+                    if segment_rows:
+                        reasons.append(f"{condition}_{segment}_unexpected")
+                    continue
+                if len(segment_rows) != budget:
+                    reasons.append(f"{condition}_{segment}_frame_count")
+                    continue
+                orders = [int(row["frame_order"]) for row in segment_rows]
+                if orders != list(range(budget)):
+                    reasons.append(f"{condition}_{segment}_frame_order")
+
+                index_counts = Counter(row["frame_index"] for row in segment_rows)
+                for row in segment_rows:
+                    if row["segment"] != segment:
+                        reasons.append("segment_label_mismatch")
+                    if row["source_clip_path"] != expected_path:
+                        reasons.append(f"{condition}_{segment}_source_clip_mismatch")
+                    if row["sampling_method"] != method:
+                        reasons.append("sampling_method_mismatch")
+                    if row["requested_frames"] != str(budget):
+                        reasons.append("requested_frames_mismatch")
+                    try:
+                        frame_index = int(row["frame_index"])
+                        timestamp = float(row["timestamp_sec"])
+                    except ValueError:
+                        reasons.append("invalid_frame_index_or_timestamp")
+                    else:
+                        if frame_index < 0 or timestamp < 0:
+                            reasons.append("negative_frame_index_or_timestamp")
+                    expected_repeated = index_counts[row["frame_index"]] > 1
+                    if parse_bool(row["repeated"]) != expected_repeated:
+                        reasons.append("repeated_flag_mismatch")
+
+                if segment == "target":
+                    target_signatures.append(
+                        tuple(
+                            (
+                                row["frame_index"],
+                                row["timestamp_sec"],
+                                row["source_timestamp_sec"],
+                                row["source_clip_path"],
+                            )
+                            for row in segment_rows
+                        )
+                    )
+
+        if target_signatures and len(target_signatures) == 3 and len(set(target_signatures)) != 1:
             reasons.append("target_frames_not_identical_across_conditions")
+        elif len(target_signatures) != 3:
+            reasons.append("target_frame_signature_count")
+
         events.append(
             _auto_event(
                 "target",
@@ -437,8 +698,17 @@ def validate_frames(*, config: Mapping[str, Any]) -> list[dict[str, str]]:
                 reason=";".join(sorted(set(reasons))),
             )
         )
-    if not frame_rows:
-        events.append(_auto_event("trial", "frame_sampling.csv", "canonical_frame_equality_and_budgets", "rejected", reason="empty_frame_sampling_manifest"))
+
+    events.append(
+        _auto_event(
+            "trial",
+            "frame_sampling.csv",
+            "frame_manifest_coverage",
+            "approved" if not global_reasons and frame_rows else "rejected",
+            reason=";".join(global_reasons) if frame_rows else "empty_frame_sampling_manifest",
+            notes=f"rows={len(frame_rows)}; expected={expected_rows}",
+        )
+    )
     return events
 
 

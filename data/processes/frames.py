@@ -107,6 +107,22 @@ def build_frame_sampling(
     if not trials:
         raise DatasetError("trials.csv is empty; build trials before frame sampling")
 
+    # Phase-9 frame construction assumes the complete model-independent exam:
+    # exactly one TO, RTC and ITC row per retained target.
+    trial_counts = Counter((row["target_id"], row["condition"]) for row in trials)
+    target_ids = sorted({row["target_id"] for row in trials})
+    for target_id in target_ids:
+        conditions = {row["condition"] for row in trials if row["target_id"] == target_id}
+        if conditions != set(CONDITIONS):
+            raise DatasetError(
+                f"Target {target_id} does not have exactly TO/RTC/ITC trials: {sorted(conditions)}"
+            )
+        for condition in CONDITIONS:
+            if trial_counts[(target_id, condition)] != 1:
+                raise DatasetError(
+                    f"Target {target_id} has {trial_counts[(target_id, condition)]} {condition} trials"
+                )
+
     frames_cfg = config.get("frames", {}) if isinstance(config.get("frames", {}), Mapping) else {}
     method = str(frames_cfg.get("sampling_method", "uniform_centers"))
     target_budget = int(frames_cfg.get("target_frames", 16))
@@ -114,6 +130,10 @@ def build_frame_sampling(
     after_budget = int(frames_cfg.get("after_frames", 8))
     if bool(frames_cfg.get("persist_images", False)):
         raise DatasetError("TCE frame contract requires frames.persist_images=false")
+    if not bool(frames_cfg.get("persist_sampling_metadata", True)):
+        raise DatasetError("TCE frame contract requires frames.persist_sampling_metadata=true")
+    if min(target_budget, before_budget, after_budget) <= 0:
+        raise DatasetError("All configured frame budgets must be positive")
 
     # Compute the target sampling once per target, then copy those exact rows to
     # every condition. This makes equality an implementation invariant rather
@@ -160,6 +180,11 @@ def build_frame_sampling(
     output_rows.sort(
         key=lambda row: (row["trial_id"], SEGMENT_ORDER[row["segment"]], int(row["frame_order"]))
     )
+    expected_rows = len(target_ids) * (3 * target_budget + 2 * before_budget + 2 * after_budget)
+    if len(output_rows) != expected_rows:
+        raise DatasetError(
+            f"Frame builder produced {len(output_rows)} rows; expected {expected_rows}"
+        )
     output = metadata_root / "frame_sampling.csv"
     changed = atomic_write_csv(output, FRAME_FIELDS, output_rows, dry_run=dry_run, force=force)
     return FrameBuildResult(
