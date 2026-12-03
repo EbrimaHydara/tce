@@ -62,8 +62,6 @@ data/clips/
 # Model checkpoints
 models/**/checkpoint/*
 !models/**/checkpoint/.gitkeep
-models/**/checkpoint-4k-rejected/*
-!models/**/checkpoint-4k-rejected/.gitkeep
 
 # Common model weight formats
 *.safetensors

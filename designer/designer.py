@@ -1,6 +1,6 @@
 """Reproducible paper/system diagrams for TCE.
 
-Phase 17 intentionally implements only the paper methodology diagram required by
+diagram intentionally implements only the paper methodology diagram required by
 ``docs/TCE-System.md``.  The figure is generated directly from the frozen TCE
 configuration so the frame budgets and condition semantics cannot drift from the
 experiment.
@@ -97,7 +97,7 @@ def build_tce_method_diagram(
         from reportlab.lib.colors import Color
     except ImportError as exc:  # pragma: no cover - exercised on machines missing the dependency
         raise DatasetError(
-            "Phase-17 diagram generation requires reportlab. Install the project dependencies "
+            "diagram generation requires reportlab. Install the project dependencies "
             "with `python -m pip install -e .`."
         ) from exc
 
@@ -272,11 +272,11 @@ def build_tce_method_diagram(
 
 
 def build_system_workflow_diagram(*args, **kwargs):  # pragma: no cover - intentionally unimplemented
-    raise NotImplementedError("Phase 17 implements only the paper methodology diagram required by the frozen study")
+    raise NotImplementedError("diagram implements only the paper methodology diagram required by the frozen study")
 
 
 def build_dataset_flow_diagram(*args, **kwargs):  # pragma: no cover - intentionally unimplemented
-    raise NotImplementedError("Phase 17 implements only the paper methodology diagram required by the frozen study")
+    raise NotImplementedError("diagram implements only the paper methodology diagram required by the frozen study")
 
 
 def main(argv: list[str] | None = None) -> int:

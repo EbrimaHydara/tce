@@ -1,33 +1,30 @@
 # TCE Error Summary
 
-- Run ID: `run_5e6f780b492a`
-- Raw prediction rows: 4221
+- Run ID: `run_ed221dc23815`
+- Raw prediction rows: 2814
 
 | Model | Condition | Runtime failures | Invalid/empty responses | Parse errors | OOMs |
 |---|---|---:|---:|---:|---:|
-| internvl | ITC | 0 | 3 | 3 | 0 |
-| internvl | RTC | 0 | 4 | 4 | 0 |
-| internvl | TO | 0 | 4 | 4 | 0 |
-| llava | ITC | 0 | 0 | 0 | 0 |
-| llava | RTC | 0 | 0 | 0 | 0 |
-| llava | TO | 0 | 0 | 0 | 0 |
-| qwen | ITC | 0 | 0 | 0 | 0 |
-| qwen | RTC | 0 | 0 | 0 | 0 |
-| qwen | TO | 0 | 0 | 0 | 0 |
+| internvl | ITC | 0 | 0 | 0 | 0 |
+| internvl | RTC | 0 | 0 | 0 | 0 |
+| internvl | TO | 0 | 0 | 0 | 0 |
+| qwen | ITC | 0 | 4 | 4 | 0 |
+| qwen | RTC | 0 | 5 | 5 | 0 |
+| qwen | TO | 0 | 7 | 7 | 0 |
 
 ## Error types
 
-- parse: 11
+- parse: 16
 
 ## Representative diagnostics
 
-- `internvl / trl_125cc6065446`: invalid response: A, B
-- `internvl / trl_602393d588bd`: invalid response: B, C
-- `internvl / trl_6228d47c0924`: invalid response: B, C
-- `internvl / trl_1f1b0d6c87a6`: invalid response: A, B
-- `internvl / trl_37c383be1194`: invalid response: A, B
-- `internvl / trl_47cfa5a0780a`: invalid response: A, B
-- `internvl / trl_1e7b0d320f63`: invalid response: B, A
-- `internvl / trl_98a2ede4949d`: invalid response: B, A
-- `internvl / trl_ee68c509cadf`: invalid response: A, C
-- `internvl / trl_b3e681d81d7c`: invalid response: B, C
+- `qwen / trl_83792a0e070f`: invalid response: None of the above
+- `qwen / trl_c83411809b4c`: invalid response: None of the above
+- `qwen / trl_cf0f6599fe9e`: invalid response: None of the above
+- `qwen / trl_090c380b4a02`: invalid response: None of the above
+- `qwen / trl_c3d7c26b82f4`: invalid response: None of the above
+- `qwen / trl_e5c9824376e9`: invalid response: None of the above
+- `qwen / trl_7f95e835d2b5`: invalid response: None of the above
+- `qwen / trl_969a6420ea0a`: invalid response: None of the above
+- `qwen / trl_b883bcea32b6`: invalid response: None of the above
+- `qwen / trl_59ac15fb02e6`: invalid response: None of the above

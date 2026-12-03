@@ -1,6 +1,6 @@
-"""Phase-15 full frozen TCE experiment runner.
+"""full frozen TCE experiment runner.
 
-The runner executes the Phase-13 frozen model-independent exam one evaluator at
+The runner executes the scientific frozen model-independent exam one evaluator at
 a time.  Raw outputs are the durable source record: each model × trial result is
 written atomically to ``experiments/results/raw/predictions.csv`` immediately
 after the trial finishes.  A deterministic run ID derived from the scientific
@@ -39,7 +39,7 @@ from models.evaluators.base import build_exam_prompt
 from models.registry import evaluator_names, get_evaluator
 
 RUNNER_VERSION = "tce_full_experiment_v1"
-EXPECTED_MODELS = ("qwen", "internvl", "llava")
+EXPECTED_MODELS = ("qwen", "internvl")
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +93,7 @@ def _manifest(config: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def experiment_run_id(manifest: Mapping[str, Any]) -> str:
-    """Return the deterministic Phase-15 run ID for one scientific freeze."""
+    """Return the deterministic full-run run ID for one scientific freeze."""
 
     freeze_id = str(manifest.get("freeze_id", "")).strip()
     benchmark_version = str(manifest.get("benchmark_version", "")).strip()
@@ -138,7 +138,7 @@ def _validate_runtime_environment(manifest: Mapping[str, Any]) -> None:
         if observed[key] != expected_value:
             mismatches.append(f"{key}: expected {expected_value!r}, observed {observed[key]!r}")
     if mismatches:
-        raise DatasetError("Frozen Phase-15 runtime mismatch: " + "; ".join(mismatches))
+        raise DatasetError("Frozen full-run runtime mismatch: " + "; ".join(mismatches))
 
 
 def _load_frozen_trials(
@@ -333,7 +333,7 @@ def run_experiment(
     config_path: str | Path = "configs/tce.yaml",
     verbose: bool = False,
 ) -> ExperimentResult:
-    """Run or resume the full Phase-13 frozen experiment."""
+    """Run or resume the full scientific frozen experiment."""
 
     verify_scientific_freeze(config_path=config_path)
     config = load_config(config_path)
@@ -354,11 +354,11 @@ def run_experiment(
     if configured_conditions != CONDITIONS:
         raise DatasetError(f"Experiment conditions must be exactly {CONDITIONS}, got {configured_conditions}")
     if not bool(experiment_cfg.get("resume", True)):
-        raise DatasetError("Frozen Phase-15 experiment requires experiment.resume=true")
+        raise DatasetError("Frozen full-run experiment requires experiment.resume=true")
     if not bool(experiment_cfg.get("save_raw_responses", True)):
-        raise DatasetError("Frozen Phase-15 experiment requires save_raw_responses=true")
+        raise DatasetError("Frozen full-run experiment requires save_raw_responses=true")
     if not bool(experiment_cfg.get("save_runtime_metrics", True)):
-        raise DatasetError("Frozen Phase-15 experiment requires save_runtime_metrics=true")
+        raise DatasetError("Frozen full-run experiment requires save_runtime_metrics=true")
 
     if model is None:
         selected_models = frozen_models
@@ -654,7 +654,7 @@ def run_experiment(
     )
     if not bool(selected_state["complete"]):
         raise DatasetError(
-            f"Phase-15 selected-model gate failed for {run_id}: "
+            f"full-run selected-model gate failed for {run_id}: "
             f"{selected_state['rows']}/{selected_state['expected']} raw rows"
         )
 
@@ -672,7 +672,7 @@ def run_experiment(
         raw_run_rows = [row for row in final_rows if row["run_id"] == run_id]
         if scored_rows != len(raw_run_rows):
             raise DatasetError(
-                f"Phase-16 scoring gate failed for {run_id}: "
+                f"analysis scoring gate failed for {run_id}: "
                 f"scored={scored_rows} raw={len(raw_run_rows)}"
             )
         analysis_generated = True

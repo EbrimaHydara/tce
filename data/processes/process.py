@@ -244,7 +244,6 @@ def _input_fingerprint(stage: str, config: Mapping[str, Any]) -> str:
             "mistral": _hash_file(repository_root() / "models/generators/mistral/checkpoint.json"),
             "qwen": _hash_file(repository_root() / "models/evaluators/qwen/checkpoint.json"),
             "internvl": _hash_file(repository_root() / "models/evaluators/internvl/checkpoint.json"),
-            "llava": _hash_file(repository_root() / "models/evaluators/llava/checkpoint.json"),
         }
         return _hash_json(
             {
@@ -463,7 +462,7 @@ def _run_stage(
             raise DatasetError(f"Pre-freeze validation failed with {result.rejected} rejected checks")
         return True, f"{result.event_count} checks; {result.warnings} warning(s)"
     if stage == "freeze":
-        # Re-run validation immediately before binding the Phase-13 scientific freeze.
+        # Re-run validation immediately before binding the scientific freeze.
         validation = validate_all(config_path=config_path, verbose=False)
         if not validation.passed:
             raise DatasetError("Cannot freeze the scientific configuration because validation does not pass")
@@ -586,7 +585,7 @@ def process_data(
         manifest = freeze_manifest_path(config)
         if manifest.is_file() and stage in SCIENTIFICALLY_DEFINING_STAGES:
             raise DatasetError(
-                f"Phase-13 scientific freeze is active ({manifest}). Refusing to rerun scientific stage "
+                f"scientific freeze is active ({manifest}). Refusing to rerun scientific stage "
                 f"{stage!r}. To change the dataset/exam, first define a new project.benchmark_version "
                 "and a new freeze.manifest_path, then benchmark that candidate configuration before freezing it."
             )

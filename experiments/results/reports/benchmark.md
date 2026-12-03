@@ -1,12 +1,12 @@
 # TCE Benchmark Report
 
 - Benchmark version: `v1`
-- Freeze ID: `freeze_5947d361d832a835`
+- Freeze ID: `freeze_401fe9fe544c265e`
 - Benchmark ID: `bench_fb262b2a92a0`
 - Sample targets: 20
-- Benchmark rows: 180
-- Success/failure: 180 / 0
-- Valid parses: 180
+- Benchmark rows: 120
+- Success/failure: 120 / 0
+- Valid parses: 120
 - Final target decision: 469
 
 ## Frozen runtime
@@ -14,32 +14,28 @@
 - cuda: `12.1`
 - flash_attn: `2.7.4.post1`
 - torch: `2.5.1+cu121`
-- transformers: `4.49.0`
+- transformers: `4.57.4`
 
 ## Evaluators
 
 | Model | Checkpoint | Revision | Quantization |
 |---|---|---|---|
-| internvl | OpenGVLab/InternVL2_5-2B | `573169ee54df216786bb9a189e9a32a060a008cf` | none |
-| llava | lmms-lab/LLaVA-NeXT-Video-7B-32K | `c57a4c3d929968c32e0883cbfece239bdd0246bc` | bnb_4bit |
-| qwen | Qwen/Qwen2.5-VL-7B-Instruct-AWQ | `536a35794df8831aa814970ee8f89eff577e7718` | awq |
+| internvl | OpenGVLab/InternVL3_5-8B | `9bb6a56ad9cc69db95e2d4eeb15a52bbcac4ef79` | bnb_8bit |
+| qwen | Qwen/Qwen3-VL-4B-Instruct | `ebb281ec70b05090aa6165b016eac8ec08e71b17` | none |
 
 ## Runtime / VRAM by condition
 
 | Model | Condition | n | Success | Mean total (s) | P95 total (s) | Peak VRAM (MB) | Projected all targets (h) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| internvl | TO | 20 | 20 | 0.629567 | 0.765721 | 8105.046875 | 0.435553 |
-| internvl | RTC | 20 | 20 | 1.370293 | 1.639838 | 11386.769043 | 0.435553 |
-| internvl | ITC | 20 | 20 | 1.343405 | 1.469017 | 11386.769043 | 0.435553 |
-| llava | TO | 20 | 20 | 0.760518 | 0.867118 | 4810.677734 | 0.50384 |
-| llava | RTC | 20 | 20 | 1.529835 | 1.818838 | 5516.537109 | 0.50384 |
-| llava | ITC | 20 | 20 | 1.577072 | 1.710776 | 5516.537109 | 0.50384 |
-| qwen | TO | 20 | 20 | 0.60751 | 0.808904 | 7089.119629 | 0.314322 |
-| qwen | RTC | 20 | 20 | 0.89876 | 1.16795 | 7400.793457 | 0.314322 |
-| qwen | ITC | 20 | 20 | 0.906439 | 1.067075 | 7400.793457 | 0.314322 |
+| internvl | TO | 20 | 20 | 1.4326 | 1.694903 | 10724.621582 | 0.970707 |
+| internvl | RTC | 20 | 20 | 2.989293 | 3.356346 | 12008.945801 | 0.970707 |
+| internvl | ITC | 20 | 20 | 3.029161 | 3.348063 | 12008.976074 | 0.970707 |
+| qwen | TO | 20 | 20 | 0.345243 | 0.453051 | 8730.827148 | 0.224572 |
+| qwen | RTC | 20 | 20 | 0.697015 | 0.902581 | 8890.502441 | 0.224572 |
+| qwen | ITC | 20 | 20 | 0.681532 | 0.843997 | 8890.502441 | 0.224572 |
 
 ## Freeze decision evidence
 
-Retain all 469 approved targets because the Phase-12 benchmark completed 180 of 180 evaluator trials successfully across Qwen, InternVL, and LLaVA-32K, with valid parses, no runtime/OOM failures, and peak VRAM within the available 16 GB RTX 4080 SUPER budget.
+Retain all 469 approved targets after the two-evaluator benchmark verifies the complete TO/RTC/ITC canonical-frame contract with valid parses, no runtime/OOM failures, and acceptable peak VRAM on the target GPU.
 
 This report records feasibility evidence only; it does not interpret evaluator accuracy.

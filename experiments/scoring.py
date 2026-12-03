@@ -1,4 +1,4 @@
-"""Phase-14 scoring for persisted TCE evaluator outputs.
+"""analysis scoring for persisted TCE evaluator outputs.
 
 Scoring is deliberately downstream of inference.  Raw responses remain the
 auditable source record in ``results/raw/predictions.csv``; this module joins

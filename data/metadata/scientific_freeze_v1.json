@@ -3,30 +3,29 @@
     "benchmark_id": "bench_fb262b2a92a0",
     "failure_rows": 0,
     "per_model_peak_vram_mb": {
-      "internvl": 11386.769043,
-      "llava": 5516.537109,
-      "qwen": 7400.793457
+      "internvl": 12008.976074,
+      "qwen": 8890.502441
     },
-    "rows": 180,
-    "rows_sha256": "d05e2a3117f0748d41419b464ff14ea7c8bebafafe0cf89ddcbb1f51b687c37f",
+    "rows": 120,
+    "rows_sha256": "4ed9bdd862f1e29ef0e7b0437418a28378e5222b230f9d0adea1f888686dda55",
     "sample_targets": 20,
-    "success_rows": 180,
-    "summary_sha256": "3c233985e37ad177056df20e0b39b9e429fea9745ed0111cac84e41f36c13c43",
-    "valid_parse_rows": 180
+    "success_rows": 120,
+    "summary_sha256": "3744f68b549730d343db936c277a1ef8e8e4ddf6046fdfa2a92d521d6ec0aeba",
+    "valid_parse_rows": 120
   },
   "benchmark_version": "v1",
   "config": {
     "path": "configs/tce.yaml",
-    "sha256": "90cd71e497e655d000baabb1aaca1a953e95582da3bf669c93653df344b3db00"
+    "sha256": "cf26c3d85e64100b3764b240df11f575ffcc67d58ca78f1a33542ed1fa632972"
   },
-  "created_at": "2026-12-01T18:56:01+00:00",
+  "created_at": "2026-12-02T20:49:03+00:00",
   "decision": {
     "final_target_count": 469,
     "frozen_trial_count": 1407,
-    "rationale": "Retain all 469 approved targets because the Phase-12 benchmark completed 180 of 180 evaluator trials successfully across Qwen, InternVL, and LLaVA-32K, with valid parses, no runtime/OOM failures, and peak VRAM within the available 16 GB RTX 4080 SUPER budget.",
-    "total_evaluator_trials": 4221
+    "rationale": "Retain all 469 approved targets after the two-evaluator benchmark verifies the complete TO/RTC/ITC canonical-frame contract with valid parses, no runtime/OOM failures, and acceptable peak VRAM on the target GPU.",
+    "total_evaluator_trials": 2814
   },
-  "freeze_id": "freeze_5947d361d832a835",
+  "freeze_id": "freeze_401fe9fe544c265e",
   "frozen_artifacts": {
     "contexts.csv": {
       "rows": 938,
@@ -56,18 +55,11 @@
   "git_tag": "tce-benchmark-v1",
   "models": {
     "internvl": {
-      "checkpoint_metadata_sha256": "cc10332711a6b433b678d6fd0bdd8ce7ff6c17de46ff00357da902e84f4c890a",
-      "model_id": "OpenGVLab/InternVL2_5-2B",
-      "precision": "bfloat16",
-      "quantization": "none",
-      "revision": "573169ee54df216786bb9a189e9a32a060a008cf"
-    },
-    "llava": {
-      "checkpoint_metadata_sha256": "813fdccec1dfb7b49728f6f6b2f22bb2bcb66ba865f73ae09a228be836c023e4",
-      "model_id": "lmms-lab/LLaVA-NeXT-Video-7B-32K",
-      "precision": "float16",
-      "quantization": "bnb_4bit",
-      "revision": "c57a4c3d929968c32e0883cbfece239bdd0246bc"
+      "checkpoint_metadata_sha256": "138cb270729ad67dc49c87b4ac5da337aa9b6e7553e2ae15196c904c544400bb",
+      "model_id": "OpenGVLab/InternVL3_5-8B",
+      "precision": "bf16",
+      "quantization": "bnb_8bit",
+      "revision": "9bb6a56ad9cc69db95e2d4eeb15a52bbcac4ef79"
     },
     "mistral": {
       "checkpoint_metadata_sha256": "d38c77051894c6b9be61541e98b25cc9817f41b150e765a5479b00078e2c8dbb",
@@ -77,18 +69,18 @@
       "revision": "c170c708c41dac9275d15a8fff4eca08d52bab71"
     },
     "qwen": {
-      "checkpoint_metadata_sha256": "0cbd188ae60969d983d50c1aac8df470840800e77dee51074782204c6664346f",
-      "model_id": "Qwen/Qwen2.5-VL-7B-Instruct-AWQ",
-      "precision": "float16",
-      "quantization": "awq",
-      "revision": "536a35794df8831aa814970ee8f89eff577e7718"
+      "checkpoint_metadata_sha256": "080f0eb0d4e9a3d5b0922d9ecdcb38dfc6e77d82c19b6387455bf67fc4f404dc",
+      "model_id": "Qwen/Qwen3-VL-4B-Instruct",
+      "precision": "bf16",
+      "quantization": "none",
+      "revision": "ebb281ec70b05090aa6165b016eac8ec08e71b17"
     }
   },
   "runtime_at_freeze": {
     "cuda": "12.1",
     "flash_attn": "2.7.4.post1",
     "torch": "2.5.1+cu121",
-    "transformers": "4.49.0"
+    "transformers": "4.57.4"
   },
   "schema_version": 1,
   "scientific_settings": {

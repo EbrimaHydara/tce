@@ -1,132 +1,79 @@
-"""InternVL2.5-2B evaluator for canonical TCE frame sequences."""
-
+"""InternVL3.5-8B evaluator for canonical TCE frame sequences."""
 from __future__ import annotations
 
 from time import perf_counter
 from typing import Any, Mapping, Sequence
+import numpy as np
+from PIL import Image
 
 from data.processes.dataset import DatasetError
-from models.evaluators.base import (
-    VLMEvaluator,
-    ordered_frame_sequence,
-    peak_vram_mb,
-    reset_peak_vram,
-)
+from models.evaluators.base import VLMEvaluator, ordered_frame_sequence, peak_vram_mb, reset_peak_vram
 
+IMAGENET_MEAN=np.asarray([0.485,0.456,0.406],dtype=np.float32).reshape(3,1,1)
+IMAGENET_STD=np.asarray([0.229,0.224,0.225],dtype=np.float32).reshape(3,1,1)
 
 class InternVLEvaluator(VLMEvaluator):
-    evaluator_name = "internvl"
+    evaluator_name="internvl"
 
     def load(self) -> None:
-        checkpoint = self.require_checkpoint()
-        if self.quantization.lower() not in {"none", "bf16", "bfloat16"}:
-            raise DatasetError("InternVL2.5-2B TCE configuration expects unquantized BF16 inference")
+        if self.loaded:
+            return
+        if self.quantization.lower() != "bnb_8bit":
+            raise DatasetError("InternVL3.5-8B expects BitsAndBytes 8-bit quantization")
         try:
             import torch
-            from transformers import AutoModel, AutoTokenizer
+            from transformers import AutoModel, AutoTokenizer, BitsAndBytesConfig
         except ImportError as exc:
-            raise DatasetError("InternVL evaluator requires transformers and PyTorch") from exc
+            raise DatasetError("InternVL3.5 requires transformers 4.57.4 and bitsandbytes") from exc
         if not torch.cuda.is_available():
-            raise DatasetError("InternVL evaluator requires CUDA for the TCE benchmark")
-
-        use_flash_attn = bool(self.model_config.get("use_flash_attn", True))
-        if use_flash_attn:
-            try:
-                import flash_attn  # noqa: F401
-            except ImportError as exc:
-                raise DatasetError(
-                    "InternVL RTC/ITC uses 32 canonical frames and requires FlashAttention2 "
-                    "on the 16 GB TCE GPU. Install flash-attn in tce_env or explicitly "
-                    "change the benchmark candidate configuration before Phase 13."
-                ) from exc
-
-        self.model = AutoModel.from_pretrained(
-            str(checkpoint),
-            torch_dtype=torch.bfloat16,
-            low_cpu_mem_usage=True,
-            use_flash_attn=use_flash_attn,
-            trust_remote_code=True,
-            local_files_only=True,
-        ).eval().cuda()
-        self.tokenizer = AutoTokenizer.from_pretrained(
-            str(checkpoint),
-            trust_remote_code=True,
-            use_fast=False,
-            local_files_only=True,
-        )
-
-    @staticmethod
-    def _frame_tensor(frame: Any):
+            raise DatasetError("InternVL3.5 evaluator requires CUDA")
+        checkpoint=self.require_checkpoint()
         try:
-            import numpy as np
-            import torch
-            from PIL import Image
-        except ImportError as exc:
-            raise DatasetError("InternVL preprocessing requires NumPy, Pillow, and PyTorch") from exc
+            self.tokenizer=AutoTokenizer.from_pretrained(checkpoint,trust_remote_code=True,use_fast=False,local_files_only=True)
+            self.model=AutoModel.from_pretrained(
+                checkpoint, trust_remote_code=True, local_files_only=True,
+                dtype=torch.bfloat16, low_cpu_mem_usage=True,
+                use_flash_attn=bool(self.model_config.get("use_flash_attn",True)),
+                quantization_config=BitsAndBytesConfig(load_in_8bit=True), device_map={"":0},
+            ).eval()
+        except Exception as exc:
+            self.model=None; self.tokenizer=None
+            raise DatasetError(f"Failed to load InternVL3.5-8B checkpoint: {exc}") from exc
 
-        array = np.asarray(frame)
-        if array.ndim != 3 or array.shape[-1] != 3:
-            raise DatasetError(f"Expected RGB HxWx3 frame, got shape {array.shape}")
-        image = Image.fromarray(array.astype("uint8"), mode="RGB").resize(
-            (448, 448), Image.Resampling.BICUBIC
-        )
-        pixels = np.asarray(image, dtype="float32") / 255.0
-        tensor = torch.from_numpy(pixels).permute(2, 0, 1).contiguous()
-        mean = torch.tensor([0.485, 0.456, 0.406], dtype=tensor.dtype).view(3, 1, 1)
-        std = torch.tensor([0.229, 0.224, 0.225], dtype=tensor.dtype).view(3, 1, 1)
-        return (tensor - mean) / std
+    def _frame_tensor(self, frame: Any):
+        import torch
+        arr=np.asarray(frame)
+        if arr.ndim != 3 or arr.shape[2] != 3:
+            raise DatasetError(f"InternVL3.5 received invalid frame shape: {arr.shape}")
+        size=int(self.model_config.get("frame_size",448))
+        image=Image.fromarray(arr.astype(np.uint8,copy=False)).convert("RGB").resize((size,size),Image.Resampling.BICUBIC)
+        values=np.asarray(image,dtype=np.float32).transpose(2,0,1)/255.0
+        values=(values-IMAGENET_MEAN)/IMAGENET_STD
+        return torch.from_numpy(values)
 
     def evaluate(self, frames: Mapping[str, Sequence[Any]], prompt: str) -> dict[str, Any]:
-        self._ensure_loaded()
-        try:
-            import torch
-        except ImportError as exc:
-            raise DatasetError("InternVL evaluation requires PyTorch") from exc
-
-        ordered = ordered_frame_sequence(frames)
-        if not ordered:
-            raise DatasetError("InternVL received an empty canonical frame sequence")
-
-        reset_peak_vram()
-        total_start = perf_counter()
-        preprocess_start = perf_counter()
-        pixel_values = torch.stack([self._frame_tensor(frame) for frame in ordered])
-        pixel_values = pixel_values.to(device="cuda", dtype=torch.bfloat16)
-        num_patches_list = [1] * len(ordered)
-        video_prefix = "".join(f"Frame{i + 1}: <image>\n" for i in range(len(ordered)))
-        question = video_prefix + prompt
-        torch.cuda.synchronize()
-        preprocess_time = perf_counter() - preprocess_start
-
-        generation = self.generation_kwargs()
-        generation_config = {
-            "max_new_tokens": int(generation["max_new_tokens"]),
-            "do_sample": bool(generation["do_sample"]),
-        }
-        inference_start = perf_counter()
-        with torch.inference_mode():
-            response = self.model.chat(
-                self.tokenizer,
-                pixel_values,
-                question,
-                generation_config,
-                num_patches_list=num_patches_list,
-                history=None,
-                return_history=False,
-            )
-        torch.cuda.synchronize()
-        inference_time = perf_counter() - inference_start
-        if isinstance(response, tuple):
-            response = response[0]
-        raw = str(response).strip()
-        total_time = perf_counter() - total_start
+        self._ensure_loaded(); import torch
+        ordered=ordered_frame_sequence(frames)
+        if len(ordered) not in {16,32}:
+            raise DatasetError(f"InternVL3.5 expected 16 or 32 canonical frames, got {len(ordered)}")
+        total_start=perf_counter(); reset_peak_vram(); pre_start=perf_counter()
+        pixel_values=torch.stack([self._frame_tensor(f) for f in ordered]).to(device="cuda",dtype=torch.bfloat16)
+        num_patches_list=[1]*len(ordered)
+        question=''.join(f'Frame{i+1}: <image>\n' for i in range(len(ordered))) + prompt
+        pre_time=perf_counter()-pre_start
+        kwargs=self.generation_kwargs(); kwargs["do_sample"]=False
+        def _generate():
+            with torch.inference_mode():
+                return self.model.chat(
+                    self.tokenizer,pixel_values,question,kwargs,
+                    num_patches_list=num_patches_list,history=None,return_history=False,
+                )
+        response,infer_time=self.timed(_generate)
+        if isinstance(response,tuple): response=response[0]
         return self.finalize_result(
-            raw_response=raw,
-            preprocess_time_sec=preprocess_time,
-            inference_time_sec=inference_time,
-            total_time_sec=total_time,
+            raw_response=str(response).strip(), preprocess_time_sec=pre_time,
+            inference_time_sec=infer_time, total_time_sec=perf_counter()-total_start,
             peak_vram=peak_vram_mb(),
         )
 
-
-__all__ = ["InternVLEvaluator"]
+__all__=["InternVLEvaluator"]

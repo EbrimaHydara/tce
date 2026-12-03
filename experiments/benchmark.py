@@ -125,7 +125,7 @@ def _benchmark_paths(config: Mapping[str, Any]) -> tuple[Path, Path]:
 
 
 def _read_benchmark_rows(path: Path) -> list[dict[str, str]]:
-    """Read current benchmark schema or migrate the Phase-12 legacy schema in memory."""
+    """Read current benchmark schema or migrate the benchmark legacy schema in memory."""
 
     if not path.is_file():
         return []

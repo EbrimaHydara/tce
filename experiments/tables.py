@@ -1,4 +1,4 @@
-"""Phase-14 deterministic paper-table generation from persisted TCE results."""
+"""analysis deterministic paper-table generation from persisted TCE results."""
 
 from __future__ import annotations
 
@@ -72,9 +72,8 @@ def _format_delta(value: float) -> str:
 
 def _family(model_id: str, model_name: str) -> str:
     mapping = {
-        "qwen": "Qwen2.5-VL",
-        "internvl": "InternVL2.5",
-        "llava": "LLaVA-NeXT-Video",
+        "qwen": "Qwen3-VL",
+        "internvl": "InternVL3.5",
     }
     return mapping.get(model_id, model_name.split("/")[-1])
 

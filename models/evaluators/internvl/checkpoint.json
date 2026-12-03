@@ -1,11 +1,11 @@
 {
-  "name": "InternVL2_5-2B",
-  "model_id": "OpenGVLab/InternVL2_5-2B",
-  "role": "evaluator",
+  "name": "InternVL3.5-8B",
+  "model_id": "OpenGVLab/InternVL3_5-8B",
+  "revision": "9bb6a56ad9cc69db95e2d4eeb15a52bbcac4ef79",
   "family": "internvl",
-  "revision": "573169ee54df216786bb9a189e9a32a060a008cf",
   "local_path": "models/evaluators/internvl/checkpoint",
-  "quantization": "none",
-  "precision": "bfloat16",
-  "downloaded": true
+  "downloaded": true,
+  "quantization": "bnb_8bit",
+  "precision": "bf16",
+  "license": "apache-2.0"
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Phase-18 reproducibility/release preparation and verification for TCE.
+"""reproducibility/release preparation and verification for TCE.
 
-The release workflow deliberately does not change the Phase-13 scientific
+The release workflow deliberately does not change the scientific
 configuration.  It regenerates derived reports/diagrams, exports the active
 software/hardware environment, and writes a hash manifest covering the frozen
 metadata, source provenance, model provenance, raw/scored/statistical outputs,
@@ -64,7 +64,6 @@ MODEL_PROVENANCE_FILES = (
     "models/generators/mistral/checkpoint.json",
     "models/evaluators/qwen/checkpoint.json",
     "models/evaluators/internvl/checkpoint.json",
-    "models/evaluators/llava/checkpoint.json",
 )
 
 RESULT_FILES = (
@@ -400,11 +399,6 @@ def _model_records() -> dict[str, Any]:
         }
         if not records[key]["model_id"] or not records[key]["revision"]:
             raise DatasetError(f"Incomplete checkpoint provenance: {path_string}")
-    rejected = ROOT / "models/evaluators/llava/checkpoint-4k-rejected.json"
-    if rejected.is_file():
-        records["llava_rejected_4k"] = {
-            "provenance": _file_record("models/evaluators/llava/checkpoint-4k-rejected.json")
-        }
     return records
 
 
@@ -419,7 +413,7 @@ def _git_context(*, require_clean: bool = False) -> dict[str, Any]:
         ["git", "rev-parse", "-q", "--verify", "refs/tags/tce-benchmark-v1"], required=False
     ).strip()
     if not benchmark_tag:
-        raise DatasetError("Required Phase-13 tag tce-benchmark-v1 is missing")
+        raise DatasetError("Required scientific tag tce-benchmark-v1 is missing")
     ancestor = subprocess.run(
         ["git", "merge-base", "--is-ancestor", "tce-benchmark-v1", "HEAD"],
         cwd=ROOT,
@@ -553,12 +547,12 @@ def dry_run(*, config_path: str | Path = "configs/tce.yaml") -> dict[str, Any]:
     _validate_gitignore()
     for path in (*METADATA_FILES, *SOURCE_PROVENANCE_FILES, *MODEL_PROVENANCE_FILES, *RESULT_FILES, *CORE_FILES):
         if not _repo(path).is_file():
-            raise DatasetError(f"Required Phase-18 input is missing: {path}")
+            raise DatasetError(f"Required release input is missing: {path}")
     return {"freeze": freeze, "run": run, "git": _git_context(require_clean=False)}
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Prepare or verify the TCE Phase-18 reproducibility release.")
+    parser = argparse.ArgumentParser(description="Prepare or verify the TCE release reproducibility release.")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="Read-only release preflight.")
     mode.add_argument("--prepare", action="store_true", help="Regenerate derived outputs and write release exports/manifest.")

@@ -72,7 +72,7 @@ def build_exam_prompt(
     if str(trial.get("prompt_version", "")) != "tce_exam_v2":
         raise DatasetError(
             f"Unsupported trial prompt version {trial.get('prompt_version')!r}; "
-            "Phase 11 implements tce_exam_v2"
+            "TCE implements tce_exam_v2"
         )
     if target_duration_sec <= 0:
         raise DatasetError("target_duration_sec must be positive")

@@ -17,7 +17,7 @@ Run from anywhere inside the TCE repository:
 This script:
   1. Cleans common runtime/cache/junk artifacts from the TCE repository tree.
   2. Protects/prunes the local UCA dataset, derived clips, and model checkpoint contents.
-  3. Verifies the Phase-18 release manifest when it exists.
+  3. Verifies the release manifest when it exists.
   4. Runs git add, commit, and push.
   5. Optionally creates/pushes one annotated release tag with --tag.
   6. Writes a Git archive ZIP outside the repository root as ../tce.zip.
@@ -143,9 +143,7 @@ find_matches() {
       -path './data/clips' -o \
       -path './models/generators/mistral/checkpoint' -o \
       -path './models/evaluators/qwen/checkpoint' -o \
-      -path './models/evaluators/internvl/checkpoint' -o \
-      -path './models/evaluators/llava/checkpoint' -o \
-      -path './models/evaluators/llava/checkpoint-4k-rejected' \
+      -path './models/evaluators/internvl/checkpoint' \
     \) -prune -o \
     "$@"
 }
@@ -163,9 +161,7 @@ find_staging_matches() {
       -path './data/clips' -o \
       -path './models/generators/mistral/checkpoint' -o \
       -path './models/evaluators/qwen/checkpoint' -o \
-      -path './models/evaluators/internvl/checkpoint' -o \
-      -path './models/evaluators/llava/checkpoint' -o \
-      -path './models/evaluators/llava/checkpoint-4k-rejected' \
+      -path './models/evaluators/internvl/checkpoint' \
     \) -prune -o \
     -type d -name '.staging' -print
 }
@@ -218,7 +214,7 @@ clean_repo() {
 
 verify_release_if_present() {
   if [ -f "docs/env/release-manifest.json" ]; then
-    echo "Verifying Phase-18 release manifest..."
+    echo "Verifying release manifest..."
     python scripts/release.py --verify
   fi
 }

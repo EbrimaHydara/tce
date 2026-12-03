@@ -1,9 +1,9 @@
-"""Phase-13 scientific-configuration freeze for TCE.
+"""scientific-configuration freeze for TCE.
 
 The Phase-10 ``frozen`` flag protects the model-independent trial manifest.  This
-module adds the broader Phase-13 research freeze required by the system guide:
+module adds the broader scientific research freeze required by the system guide:
 it binds the final target set, canonical frame metadata, configuration, model
-revisions, and the successful Phase-12 benchmark evidence into one immutable
+revisions, and the successful benchmark evidence into one immutable
 manifest.
 """
 
@@ -39,7 +39,7 @@ from .trials import CONDITIONS, TRIAL_FIELDS
 from experiments.benchmark import BENCHMARK_FIELDS, BENCHMARK_SUMMARY_FIELDS
 
 FREEZE_SCHEMA_VERSION = 1
-EXPECTED_EVALUATORS = ("qwen", "internvl", "llava")
+EXPECTED_EVALUATORS = ("qwen", "internvl")
 SCIENTIFIC_METADATA_FILES = (
     "sources.csv",
     "targets.csv",
@@ -133,7 +133,6 @@ def _checkpoint_paths() -> dict[str, Path]:
         "mistral": root / "models/generators/mistral/checkpoint.json",
         "qwen": root / "models/evaluators/qwen/checkpoint.json",
         "internvl": root / "models/evaluators/internvl/checkpoint.json",
-        "llava": root / "models/evaluators/llava/checkpoint.json",
     }
 
 
@@ -190,7 +189,7 @@ def _validate_runtime_environment(config: Mapping[str, Any]) -> dict[str, str]:
         if comparisons[key] != expected[key]
     ]
     if mismatches:
-        raise DatasetError("Frozen Phase-13 runtime mismatch: " + "; ".join(mismatches))
+        raise DatasetError("Frozen scientific runtime mismatch: " + "; ".join(mismatches))
     return observed
 
 
@@ -439,7 +438,7 @@ def build_scientific_freeze_payload(
             )
 
     if len(summary_rows) != len(EXPECTED_EVALUATORS) * len(CONDITIONS):
-        raise DatasetError(f"Benchmark summary {benchmark_id} must contain exactly 9 model-condition rows")
+        raise DatasetError(f"Benchmark summary {benchmark_id} must contain exactly {len(EXPECTED_EVALUATORS) * len(CONDITIONS)} model-condition rows")
     for row in summary_rows:
         if int(row["n"]) != benchmark_sample_size:
             raise DatasetError(f"Benchmark summary n mismatch for {row['model_id']}/{row['condition']}")
@@ -486,7 +485,7 @@ def build_scientific_freeze_payload(
             "rationale": str(
                 freeze_cfg.get(
                     "decision_rationale",
-                    "Retain all approved targets because the Phase-12 three-model benchmark completed without runtime, OOM, or parse failures within the available GPU budget.",
+                    "Retain all approved targets because the two-evaluator benchmark completed without runtime, OOM, or parse failures within the available GPU budget.",
                 )
             ),
         },
@@ -554,7 +553,7 @@ def verify_scientific_freeze(
         "errors": errors,
     }
     if errors and raise_on_error:
-        raise DatasetError("Phase-13 scientific freeze verification failed: " + "; ".join(errors))
+        raise DatasetError("scientific freeze verification failed: " + "; ".join(errors))
     return result
 
 
@@ -570,7 +569,7 @@ def freeze_scientific_configuration(
         current = _read_json(path)
         if _semantic_payload(current) != expected:
             raise DatasetError(
-                "A Phase-13 freeze manifest already exists but the current scientific state differs. "
+                "A scientific freeze manifest already exists but the current scientific state differs. "
                 "Do not overwrite a frozen benchmark version; create a new benchmark version and manifest path."
             )
         payload = current
@@ -597,7 +596,7 @@ def freeze_scientific_configuration(
 
 
 def _main() -> int:
-    parser = argparse.ArgumentParser(description="Create or verify the TCE Phase-13 scientific freeze manifest.")
+    parser = argparse.ArgumentParser(description="Create or verify the TCE scientific freeze manifest.")
     parser.add_argument("--config", default="configs/tce.yaml")
     parser.add_argument("--verify", action="store_true", help="Verify an existing freeze instead of creating it.")
     parser.add_argument("--dry-run", action="store_true")

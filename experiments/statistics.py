@@ -1,4 +1,4 @@
-"""Phase-14 paired statistics and source-video bootstrap analysis for TCE."""
+"""analysis paired statistics and source-video bootstrap analysis for TCE."""
 
 from __future__ import annotations
 

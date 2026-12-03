@@ -1,4 +1,4 @@
-"""Phase-14 analysis orchestration and Markdown reporting for TCE."""
+"""analysis orchestration and Markdown reporting for TCE."""
 
 from __future__ import annotations
 
@@ -206,7 +206,7 @@ def _experiment_markdown(
         f"- Models analyzed: {len(model_ids)}",
         f"- Paired targets/model: {', '.join(str(v) for v in sorted(target_counts))}",
         f"- Raw completion: {len(observed_keys)} / {expected_rows} frozen model × trial pairs",
-        f"- Phase-15 full-run gate: {'PASS' if full_complete else 'INCOMPLETE'}",
+        f"- full-run gate: {'PASS' if full_complete else 'INCOMPLETE'}",
         "",
         "## Condition accuracy and deltas",
         "",
