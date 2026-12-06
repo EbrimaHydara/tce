@@ -1,0 +1,20 @@
+{
+  "bootstrap": {
+    "resamples": 10000,
+    "confidence_level": 0.95,
+    "method": "percentile",
+    "seed": 42
+  },
+  "models": {
+    "internvl35": {
+      "cochran_q": 8.072164948453608,
+      "p_value": 0.044543581623000664,
+      "n": 469
+    },
+    "qwen3": {
+      "cochran_q": 7.809523809523809,
+      "p_value": 0.050116750380511464,
+      "n": 469
+    }
+  }
+}

@@ -488,7 +488,7 @@ main_results.md
 report.md
 ```
 
-These files are local experiment artifacts and are ignored by Git except for the directory placeholder.
+These files are scientific experiment artifacts and are eligible for Git tracking. Finalized outputs should be committed so a repository state can preserve the exact results associated with that implementation state.
 
 # 20. Scoring
 
@@ -796,21 +796,24 @@ models/evaluators/qwen3/checkpoint
 models/evaluators/internvl35/checkpoint
 ```
 
-The script must not delete local experiment results simply because they are ignored; generated results may still be scientifically valuable to the user.
+The script must not delete experiment results, generated research figures, or regenerated distractor drafts. These are versionable scientific artifacts and may be scientifically valuable.
 
 # 28. `.gitignore` Contract
 
-Git must ignore:
+Git must ignore only local or non-versionable artifacts such as:
 
 - Python/runtime caches;
 - local environment/secrets;
 - UCF-Crime video assets;
-- evaluator and generator checkpoint contents;
-- generated experiment outputs;
-- generated diagrams;
-- optional regenerated distractor drafts.
+- evaluator and generator checkpoint contents.
 
-Required `.gitkeep` placeholders may remain tracked.
+Git must **not** ignore:
+
+- `experiments/results/`;
+- `designer/diagrams/`;
+- `data/generated/`.
+
+These scientific artifacts are eligible for version control. Required `.gitkeep` placeholders may remain tracked.
 
 # 29. Testing Strategy
 
@@ -900,7 +903,7 @@ Required command semantics:
 git archive --format=zip --prefix=tce/ --output="$HOME/tce.zip" HEAD
 ```
 
-This naturally excludes ignored local videos, model weights, runtime results, caches, and untracked residue.
+This naturally excludes ignored local videos, model weights, caches, and untracked residue. Tracked experiment results, generated research figures, and regenerated distractor drafts are included in the archive.
 
 The archive must include all Git-tracked source code, configuration, docs, metadata, tests, and packaged small UCA/UCF-Crime annotation files needed for the repository.
 
@@ -919,7 +922,7 @@ A clean active repository is acceptable when all of the following hold:
 - reports and designer output describe only the active design;
 - model download commands target only Mistral utility + Qwen3 + InternVL3.5;
 - `scripts/commit.sh` cleans, commits, pushes, and creates `~/tce.zip` with one command;
-- Git ignores videos, checkpoints, generated result files, and generated figures;
+- Git ignores videos, checkpoints, caches, and local secrets while allowing experiment results, generated figures, and `data/generated/` artifacts to be versioned;
 - README fully documents the active workflow.
 
 # 34. Final System Position

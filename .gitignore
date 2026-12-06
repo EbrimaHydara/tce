@@ -22,20 +22,14 @@ models/evaluators/qwen3/checkpoint/*
 models/evaluators/internvl35/checkpoint/*
 !models/evaluators/internvl35/checkpoint/.gitkeep
 
-# Generated experiment outputs
-experiments/results/*
-!experiments/results/.gitkeep
+# Scientific outputs are versionable and intentionally not ignored:
+# experiments/results/
+# designer/diagrams/
+# data/generated/
 
 # Local logs/caches
 *.log
 .cache/
 
-# Generated research figures
-designer/diagrams/*
-!designer/diagrams/.gitkeep
 models/generators/mistral/checkpoint/*
 !models/generators/mistral/checkpoint/.gitkeep
-
-# Optional regenerated distractor drafts
-data/generated/*
-!data/generated/.gitkeep
