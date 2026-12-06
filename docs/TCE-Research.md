@@ -2,515 +2,290 @@
 
 ## Human-Grounded Evaluation of Temporal Context for Criminal Justice Event Profiling with Vision-Language Models
 
-**Framework:** Temporal Context Evaluation (**TCE**)  
-**Target venue:** AAIML 2027  
-**Paper type:** Full paper, target length **6 pages including references**  
-**Study status:** Revised study design; implementation and evaluation pending  
-**Document scope:** Scientific motivation, research questions, experimental design, frame-sampling methodology, evaluation plan, statistical analysis, ablation design, novelty boundary, limitations, ethics, and manuscript guidance. Repository engineering and interactive development workflow belong in `TCE-System.md`.
+**Venue context:** AAIML 2027  
+**Study status:** Active revised design  
+**Scientific variable:** Amount of continuous same-video temporal context visible around a fixed target event  
+**Frame sampling:** Fixed 4 fps for every trial  
+**Evaluator cohort:** Qwen3-VL-4B-Instruct and InternVL3.5-8B
 
-> **Research authority.** This document defines the scientific study to be implemented. The active TCE study contains only the cumulative same-video temporal-context design described here. Cross-video context controls, historical experiment outputs, and previous result claims are not part of this study.
-
----
+This document is the scientific authority for the active TCE study. Repository engineering, CLI behavior, testing, and packaging belong in `TCE-System.md`.
 
 # 1. Research Position
 
-Temporal Context Evaluation (TCE) studies how much **continuous same-video temporal context** helps pretrained vision-language models (VLMs) interpret a short, human-grounded target event in anomalous/crime surveillance footage.
+Temporal Context Evaluation (TCE) studies whether vision-language models make more accurate event-description judgments when a fixed surveillance target event is shown with progressively more continuous temporal context from the same source video.
 
-The revised study is intentionally centered on **temporal extent**. For each target event, the visible footage is cumulatively expanded around the same annotated event while preserving temporal continuity and all other task components.
+The target event, human-grounded answer set, answer order, prompt, evaluator checkpoint, decoding settings, and frame-sampling rule are held fixed within each paired target. The intended intervention is therefore the **temporal horizon visible around the target**.
 
-The four paired conditions are:
-
-1. **ITE — Isolated Target Event:** the annotated target interval only.
-2. **CTX1 — 1-s bidirectional context:** the target plus the continuous 1 second immediately before and 1 second immediately after it.
-3. **CTX2 — cumulative 2-s bidirectional context:** the target plus the continuous 2 seconds immediately before and 2 seconds immediately after it.
-4. **CTX3 — cumulative 3-s bidirectional context:** the target plus the continuous 3 seconds immediately before and 3 seconds immediately after it.
-
-The same target, human-grounded answer set, option order, prompt, evaluator checkpoint, decoding settings, and frame-sampling density are held fixed within the main paired experiment. The intended scientific manipulation is therefore the **amount of continuous temporal footage visible around the target**.
-
-TCE is a controlled evaluation study. It does not introduce a new VLM architecture, train a surveillance-specific model, or function as a broad model leaderboard.
-
----
+TCE does not ask whether a model can identify a person, infer intent, assign guilt, predict legal culpability, or operate autonomously in an investigative setting. It evaluates a constrained multiple-choice event-description task under controlled changes in temporal context.
 
 # 2. Criminal-Investigation Motivation
 
-Police and other authorized investigators commonly review surveillance footage by examining the event of interest together with the seconds immediately before and after it. Nearby footage can clarify how an interaction developed, whether an object entered or left the scene, what immediately preceded an action, or what visible consequence followed it.
+Surveillance evidence is temporal. A short event fragment can be ambiguous when viewed in isolation, while immediately preceding or following footage can clarify motion, interaction, object handling, entry/exit behavior, or the progression of an event.
 
-The operational question is therefore not merely whether a longer video can be processed, but **how much surrounding footage is useful for interpreting a fixed target event**. Too little context may omit useful evidence; additional context may help; further expansion may produce diminishing returns or introduce competing activity.
-
-A cumulative same-video design directly reflects that review process. Rather than attaching temporally disconnected footage to a target, TCE expands the visible interval outward while keeping the target embedded in its natural sequence.
-
-The study does not evaluate guilt, intent, identity, criminal propensity, or legal culpability. Here, **event profiling** means selecting the human-grounded description that most accurately characterizes the observable target event. It does not mean profiling people.
-
----
+At the same time, additional footage is not guaranteed to help. More context may add useful evidence, irrelevant motion, visual clutter, or distractors that increase model uncertainty. This creates an empirical question: **how does model judgment change as the visible temporal horizon expands while the target judgment itself remains fixed?**
 
 # 3. Research Questions
 
 ## RQ1 — Temporal-context benefit
 
-> **Does adding continuous bidirectional temporal context improve VLM interpretation of a human-grounded surveillance target event compared with viewing the isolated target event?**
+Does adding continuous bidirectional same-video context improve VLM accuracy relative to the isolated target event?
 
-ITE provides the baseline. CTX1, CTX2, and CTX3 show the same target with progressively larger continuous same-video windows.
+The central comparison begins with `CTX1 − ITE` and also includes the overall `CTX3 − ITE` contrast.
 
 ## RQ2 — Temporal-context extent
 
-> **How does VLM performance change as the continuous bidirectional context around the target event is cumulatively expanded from 1 s to 2 s and 3 s on each side?**
+How does performance change as temporal context expands cumulatively from 1 to 2 to 3 seconds on both sides of the target?
 
-RQ2 asks whether benefits grow, saturate, or decline as the visible temporal horizon expands.
+The incremental planned contrasts are:
+
+```text
+CTX1 − ITE
+CTX2 − CTX1
+CTX3 − CTX2
+CTX3 − ITE
+```
 
 ## Cross-model interpretation
 
-Both research questions are evaluated independently for the two selected VLM families. Cross-model agreement is supporting evidence for robustness; TCE is not designed as a model-ranking study.
-
-## Frame density is not a third research question
-
-Frame-density sensitivity is an **ablation study only**. Its purpose is to test whether the main temporal-horizon findings depend on the chosen 4 fps sampling density.
-
----
+The same paired intervention is evaluated independently with two VLM families. Agreement strengthens evidence that an observed temporal-context pattern is not specific to one architecture; disagreement is itself informative and should be reported rather than averaged away.
 
 # 4. Scope and Non-Goals
 
 ## In scope
 
-TCE focuses on:
-
-- anomalous/crime UCF-Crime videos with UCA temporal annotations;
-- one human-grounded target event per retained source video;
-- four fully paired conditions: ITE, CTX1, CTX2, CTX3;
-- cumulative, continuous, same-video temporal context;
-- fixed-second context horizons that are operationally interpretable;
-- an objective three-option target-description selection task;
-- the original human-authored UCA description as the correct answer;
-- two controlled alternative descriptions per target;
-- human review of target/answer sets;
-- zero-shot deterministic evaluation of two pretrained open VLMs;
-- paired accuracy analysis and inferential statistics;
-- an 8 fps higher-density robustness ablation on a predefined subset;
-- practical interpretation for human-supervised investigative video review.
+- fixed, human-validated anomalous-event targets from UCF-Crime;
+- one retained target per source video;
+- cumulative continuous same-video context;
+- bidirectional context before and after each target;
+- fixed 4 fps canonical sampling;
+- controlled three-option event-description judgments;
+- deterministic evaluator inference;
+- paired target-level statistical analysis;
+- cross-model comparison of the same temporal intervention.
 
 ## Out of scope
 
-The six-page paper does not primarily study:
-
-- normal/non-crime surveillance videos;
-- binary anomaly detection;
-- standalone temporal localization;
-- unrestricted free-form forensic reporting;
-- training or fine-tuning the evaluated VLMs;
-- a new VLM architecture;
-- person identification;
-- protected-attribute inference;
-- guilt, motive, intent, or legal culpability;
-- courtroom admissibility or operational forensic reliability;
-- a broad model leaderboard;
-- past-only versus future-only context as separate main conditions;
-- isolated distant context attached directly to a target;
-- a full temporal-horizon × frame-density factorial experiment.
-
-Past-only and future-only context may have asymmetric effects, but they are deliberately left for future work to keep the primary experiment compact and fully paired.
-
----
+- identity recognition;
+- person re-identification;
+- intent or motive attribution;
+- guilt or innocence determination;
+- legal conclusions;
+- anomaly localization as a new task;
+- donor-video or matched-control context;
+- variable frame-rate experiments;
+- optimization of a “best” frame rate;
+- autonomous investigative or enforcement use.
 
 # 5. Novelty Boundary and Closest Work
 
-The defensible contribution is **not** that temporal context has never been studied, that longer video inputs are new, or that frame sampling has not been ablated elsewhere.
+The contribution is not a claim that temporal information is generally useful for video understanding. Prior video-language, anomaly-understanding, and surveillance work already establishes that sampled frames and temporal structure matter.
 
-The contribution is the controlled evaluation of **cumulative continuous same-video temporal horizon around a fixed human-grounded surveillance target** while holding the target judgment, task, evaluator, and sampling rule constant.
+The narrower contribution is a **human-grounded paired intervention** in which the same target judgment is evaluated under four nested, continuous, same-video temporal horizons while the answer set and all other experimental factors remain fixed.
 
-A safe novelty statement is:
-
-> **TCE evaluates how the usefulness of continuous same-video temporal context changes as the visible horizon around a fixed surveillance target is cumulatively expanded, while holding the target judgment, task, and off-the-shelf VLM fixed.**
-
-Relevant neighboring work includes:
-
-- **UCF-Crime** as the underlying real-world surveillance anomaly corpus;
-- **UCA** for fine-grained temporal video-language annotations;
-- **ConTra** for local temporal context in cross-modal video retrieval;
-- work on how much long-term temporal context is needed for video/action understanding;
-- **Holmes-VAU** for multi-granularity anomaly understanding and sampled-frame ablations;
-- **UCVL**, **SurveillanceVQA-589K**, **VALU**, and **StreamWatch** for surveillance video-language and anomaly-understanding evaluation;
-- recent temporal-ordering or temporal-span benchmarks that manipulate visible video context but answer different tasks.
-
-The distinction is that TCE keeps a **fixed human-grounded target event** and asks how its interpretation changes as the surrounding same-video horizon is expanded in a cumulative and temporally continuous manner.
-
-The paper should avoid absolute “first” claims unless a final literature check immediately before submission supports them.
-
----
+The closest conceptual comparison is therefore not ordinary video classification with different clips, but a repeated-measures design that asks how one target judgment changes as immediately adjacent evidence is revealed.
 
 # 6. Dataset and Target Selection
 
 ## 6.1 Source data
 
-TCE uses UCA temporal annotations over UCF-Crime surveillance videos. The correct target description is the original human-authored UCA annotation associated with the selected event interval.
+TCE uses the UCF-Crime surveillance dataset together with the UCA annotation resources packaged in the repository.
 
-The prepared source inventory contains:
-
-- **944** eligible anomalous/crime source videos;
-- **8,347** annotated event rows considered during target construction.
-
-Normal/non-crime videos are excluded from the study.
+The active metadata represents 944 anomalous source videos and 469 retained human-validated targets spanning 13 represented crime/anomalous-event categories.
 
 ## 6.2 One target per source video
 
-At most one target is retained from each source video. This avoids overweighting videos containing many annotations and makes the source video the natural independent unit for resampling-based uncertainty estimates.
+At most one target is retained from a source video. This keeps the statistical unit aligned with the source video and avoids within-video dependence from multiple retained targets.
 
 ## 6.3 Target eligibility
 
-A target must:
+A retained target must satisfy all of the following:
 
-- belong to an anomalous/crime source video;
-- have a valid human-authored UCA description;
-- have valid timestamps and decodable source video;
-- last between **1.5 and 4.0 seconds**;
-- have at least **3.0 seconds of usable footage immediately before** the target;
-- have at least **3.0 seconds of usable footage immediately after** the target;
-- visually match its annotation after human inspection;
-- support the already human-reviewed three-option answer set.
-
-Where multiple eligible annotations occur in one source, target selection is deterministic and independent of evaluator behavior.
+- anomalous/crime source video;
+- target duration between 1.5 and 4.0 seconds;
+- at least 3.0 seconds of source footage before the target;
+- at least 3.0 seconds of source footage after the target;
+- non-empty event annotation;
+- human validation;
+- one-target-per-source constraint.
 
 ## 6.4 Final target set
 
-The study retains **469 human-validated targets**, one per source video, spanning the **13 anomalous/crime categories** represented in the evaluated material.
+The final study contains:
 
-Target-duration characteristics are approximately:
+```text
+469 targets
+469 distinct source videos
+13 represented categories
+```
 
-- minimum: **1.5 s**;
-- maximum: **4.0 s**;
-- mean: **2.92 s**;
-- median: **3.0 s**.
-
-Every retained target already satisfies the 3-second pre-target and post-target footage requirement, so **all 469 targets support ITE, CTX1, CTX2, and CTX3**.
+Each target has a stable target ID and source ID in `data/metadata/`.
 
 ## 6.5 Why fixed seconds are used
 
-The study uses 1-, 2-, and 3-second horizons rather than multiples of target duration. This is operationally interpretable and matches how surveillance review is commonly described: for example, “show the preceding three seconds and following three seconds.”
-
-Fixed seconds also preserve the full 469-target paired sample across all four conditions.
-
----
+The intervention is defined in source time, not by a fixed number of model frames. This preserves the scientific meaning of “1 second,” “2 seconds,” and “3 seconds” of added temporal context across targets of different durations.
 
 # 7. Cumulative Temporal-Context Conditions
 
-Let the target event occupy source-video interval `[t_s, t_e)`.
+Let the target interval be the half-open interval:
+
+```text
+[ts, te)
+```
+
+The four conditions are:
 
 ## 7.1 ITE — Isolated Target Event
 
 ```text
-ITE = [t_s, t_e)
+ITE = [ts, te)
 ```
 
-Only the annotated target event is visible.
+Only the target event is visible.
 
-## 7.2 CTX1 — 1-s bidirectional context
+## 7.2 CTX1 — 1-second bidirectional context
 
 ```text
-CTX1 = [t_s - 1, t_e + 1)
+CTX1 = [ts - 1, te + 1)
 ```
 
-The input contains the continuous 1 second immediately before the target, the entire target interval, and the continuous 1 second immediately after it.
+One second before and one second after the target are added.
 
-## 7.3 CTX2 — cumulative 2-s bidirectional context
+## 7.3 CTX2 — cumulative 2-second bidirectional context
 
 ```text
-CTX2 = [t_s - 2, t_e + 2)
+CTX2 = [ts - 2, te + 2)
 ```
 
-CTX2 contains all footage visible in CTX1 plus the next 1-second band on each side.
+Two seconds before and two seconds after the target are visible.
 
-## 7.4 CTX3 — cumulative 3-s bidirectional context
+## 7.4 CTX3 — cumulative 3-second bidirectional context
 
 ```text
-CTX3 = [t_s - 3, t_e + 3)
+CTX3 = [ts - 3, te + 3)
 ```
 
-CTX3 contains all footage visible in CTX2 plus the next 1-second band on each side.
+Three seconds before and three seconds after the target are visible.
 
 ## 7.5 Cumulative relationship
 
-Conceptually:
+The visible intervals are nested:
 
 ```text
-ITE
-                    [ TARGET ]
-                    t_s ----- t_e
-
-CTX1
-        [-1 s context][ TARGET ][+1 s context]
-        t_s-1 --- t_s          t_e --- t_e+1
-
-CTX2
- [-2->-1 s][-1->0 s][ TARGET ][0->+1 s][+1->+2 s]
- t_s-2 ------------------------------------------ t_e+2
-
-CTX3
-[-3->-2 s][-2->-1 s][-1->0 s][ TARGET ][0->+1 s][+1->+2 s][+2->+3 s]
-t_s-3 -------------------------------------------------------------- t_e+3
+ITE ⊂ CTX1 ⊂ CTX2 ⊂ CTX3
 ```
 
-Reader-facing labels should use **“1-s bidirectional context,” “cumulative 2-s bidirectional context,”** and **“cumulative 3-s bidirectional context.”** Avoid using `±` in primary labels because it can be mistaken for uncertainty notation.
+The additional footage is always adjacent footage from the same source video. Nothing is substituted, shuffled, or taken from another video.
 
 ## 7.6 Experimental meaning
 
-The main comparisons answer two distinct questions:
+The intervention asks what happens when more continuous temporal evidence around the same target becomes available. Because the target event is retained in every condition and all answer-side variables are fixed, changes in accuracy can be interpreted as sensitivity to the visible temporal horizon within the limits of the benchmark.
 
-- **Context benefit:** does adding continuous surrounding footage improve over ITE?
-- **Context extent:** what happens when that same surrounding interval is expanded farther from the target?
-
-No artificial scene cut or cross-video discontinuity is introduced by condition construction.
-
----
-
-# 8. Main Frame-Sampling Methodology
+# 8. Fixed Frame-Sampling Methodology
 
 ## 8.1 Principle
 
-The main experiment uses a **single time-density rule across the entire visible interval** rather than assigning separate fixed frame budgets to target and context segments.
+All four conditions use one fixed source-time sampling rule. The sampling rule does not change with target duration, condition, evaluator, or model family.
 
-This avoids changing the effective sampling density merely because a target is shorter or longer.
+## 8.2 Sampling rate
 
-## 8.2 Main density
-
-The main experiment uses:
+The active study uses:
 
 ```text
-4 frames per second (4 fps)
+4 fps
 ```
 
-uniformly and deterministically across ITE, CTX1, CTX2, and CTX3.
-
-At 4 fps, consecutive sampling times are 0.25 seconds apart.
+This rate is fixed throughout the full experiment.
 
 ## 8.3 Global temporal grid
 
-Frame timestamps are defined on a source-video-time grid rather than independently resampled inside each condition.
-
-An 8 fps master grid is anchored at video time zero:
+A 4 fps grid is anchored to source-video time zero:
 
 ```text
-g_k = k / 8 seconds, for integer k >= 0
+g_k = k / 4 seconds
 ```
 
-For a visible interval `[a, b)`, the 8 fps frame set consists of all eligible grid timestamps satisfying:
+For a visible half-open interval `[a,b)`, the selected grid timestamps are exactly those satisfying:
 
 ```text
 a <= g_k < b
 ```
 
-The **4 fps main frame set uses only even master-grid indices**:
-
-```text
-g_0, g_2, g_4, ...
-```
-
-Therefore:
-
-```text
-F_4fps ⊂ F_8fps
-```
-
-for the same target and condition.
-
-This nesting is essential for the frame-density ablation because the 8 fps input adds intermediate frames without replacing the 4 fps frames.
+Anchoring the grid to source time zero makes canonical frame selection independent of the condition boundary and evaluator implementation.
 
 ## 8.4 Mapping timestamps to native video frames
 
-Each requested grid timestamp is mapped deterministically to the nearest decodable native video frame by presentation timestamp/index. Ties must use a fixed rule. Selected native frame identities are recorded in `frame_sampling.csv`.
+Each grid timestamp is mapped to the nearest native frame index using the probed native frame rate of the source video.
 
-Because the selected source videos are approximately 30 fps natively, both 4 fps and 8 fps are below native frame rate and should not require duplicated or interpolated frames.
+If a grid timestamp lies exactly halfway between two native frames, the later native frame index is chosen. Selected native frames remain in chronological order. If multiple grid timestamps ever map to the same native frame, that frame is included once and the duplicate mapping is recorded in metadata.
 
-If two requested timestamps ever map to the same native frame, the implementation must retain a single copy and record the mapping rather than synthesize a frame.
+No interpolation is used.
 
-## 8.5 Expected main-study frame counts
+## 8.5 Expected frame counts
 
-Given target durations of 1.5–4.0 seconds, approximate 4 fps frame counts are:
+For target durations of 1.5–4.0 seconds, approximate canonical frame counts are:
 
-| Condition | Visible duration | Approx. frames |
-|---|---:|---:|
-| ITE | 1.5–4.0 s | 6–16 |
-| CTX1 | 3.5–6.0 s | 14–24 |
-| CTX2 | 5.5–8.0 s | 22–32 |
-| CTX3 | 7.5–10.0 s | 30–40 |
+```text
+ITE   6–16
+CTX1 14–24
+CTX2 22–32
+CTX3 30–40
+```
 
-Exact counts may differ by at most small boundary/grid effects because sampling is tied to the global source-video grid.
+Small boundary differences are expected because the source-time grid is fixed globally rather than reset at each target start.
 
 ## 8.6 Target visibility across conditions
 
-For a given target and sampling density, every sampled target-interval frame present in ITE must also be present in CTX1, CTX2, and CTX3 because the conditions use the same source-time grid and cumulative intervals.
+Because the visible intervals are cumulative and sampled on the same global 4 fps grid, target-event frames present in ITE must remain present when context expands to CTX1, CTX2, and CTX3.
 
-Thus, extending temporal context does not replace target frames with context frames.
+This nesting is a required data-integrity property.
 
 ## 8.7 Model-specific preprocessing
 
-Frame identities are model-independent. After the canonical sampled frames are fixed, evaluator-specific resizing, normalization, visual-tokenization, and batching may differ between Qwen and InternVL as required by their official processing paths.
+Canonical frame selection is model-independent. Qwen and InternVL receive the same ordered native frame identities for a given target-condition pair. Each evaluator may then apply its documented image resizing, patching, normalization, or processor-specific transforms.
 
-Model-specific preprocessing must not silently remove, replace, or reorder canonical selected frames.
+# 9. Human-Grounded Multiple-Choice Task
 
----
+## 9.1 Correct answer
 
-# 9. Frame-Density Sensitivity Ablation
+The correct option is the retained UCA event annotation associated with the target.
 
-## 9.1 Purpose
+## 9.2 Controlled alternative descriptions
 
-The frame-density ablation tests whether the main temporal-context pattern is an artifact of 4 fps sampling.
+Each target has two plausible alternative descriptions. These alternatives were drafted using the preserved Mistral procedure and then human-reviewed.
 
-It does **not** create a third research question and does not replace the main 4 fps experiment.
+The final experimental answer set is stored directly in repository metadata and is authoritative.
 
-The ablation asks:
+## 9.3 Distractor generator
 
-> **Does doubling temporal sampling density from 4 fps to 8 fps materially change the ITE → CTX1 → CTX2 → CTX3 performance pattern?**
-
-## 9.2 Ablation density
-
-The higher-density condition is:
-
-```text
-8 fps
-```
-
-No 16 fps or 32 fps condition is part of the planned study.
-
-## 9.3 Ablation subset
-
-The ablation uses a predefined **50% subset** of the 469 targets:
-
-```text
-235 targets
-```
-
-The subset must be selected **before 8 fps inference** and without reference to model predictions or correctness.
-
-Selection is stratified by crime/event category and deterministic under project seed:
-
-```text
-seed = 42
-```
-
-Recommended exact allocation procedure:
-
-1. Compute each category's ideal share: `n_category × 235 / 469`.
-2. Assign the floor of each ideal share.
-3. Distribute remaining slots by largest fractional remainder, using stable category-name ordering to break exact ties.
-4. Within each category, rank target IDs deterministically using seed 42 and take the required number.
-
-The same 235 target IDs are used for:
-
-- both VLMs;
-- ITE, CTX1, CTX2, CTX3;
-- the restricted 4 fps comparison;
-- the 8 fps rerun.
-
-## 9.4 Exact nesting with the main frames
-
-The 8 fps ablation uses every eligible point on the master grid. The 4 fps main frames are the even-index subset of that same grid.
-
-Thus, for every target/condition:
-
-```text
-4 fps = existing main frames
-8 fps = all 4 fps frames + intermediate 8 fps frames
-```
-
-This ensures that sampling-density sensitivity is not confounded by choosing a completely different set of frames.
-
-## 9.5 Expected 8 fps frame counts
-
-Approximate 8 fps counts are:
-
-| Condition | Visible duration | Approx. frames |
-|---|---:|---:|
-| ITE | 1.5–4.0 s | 12–32 |
-| CTX1 | 3.5–6.0 s | 28–48 |
-| CTX2 | 5.5–8.0 s | 44–64 |
-| CTX3 | 7.5–10.0 s | 60–80 |
-
-CTX3 is therefore the required worst-case feasibility condition before the ablation is run at scale.
-
-## 9.6 Feasibility rule
-
-The main study must not be changed merely because the 8 fps ablation is expensive. The 4 fps main design stands independently.
-
-Before running the 8 fps ablation, perform a targeted local feasibility test using a longest-duration CTX3 example for each evaluator. The feasibility test should verify:
-
-- successful preprocessing;
-- successful forward generation;
-- no out-of-memory failure;
-- all canonical frames retained;
-- valid deterministic output path;
-- peak VRAM recorded for engineering decisions.
-
-If 8 fps CTX3 is not feasible for one evaluator on the target hardware without changing the evaluator's scientific preprocessing contract, report the ablation limitation rather than silently dropping frames.
-
-## 9.7 Ablation analysis
-
-Use the 235-target subset to compare:
-
-- the ITE/CTX1/CTX2/CTX3 accuracy pattern at 4 fps;
-- the same pattern at 8 fps;
-- the main context contrasts at each density;
-- condition-wise 8 fps minus 4 fps accuracy differences.
-
-The ablation is a robustness analysis. It should not dominate the six-page paper or be interpreted as an independent search for an “optimal” frame rate.
-
----
-
-# 10. Human-Grounded Multiple-Choice Task
-
-Each target has exactly three candidate descriptions.
-
-## 10.1 Correct answer
-
-The correct option is the original human-authored UCA annotation for the target event.
-
-## 10.2 Controlled alternative descriptions
-
-Each target has two plausible but incorrect alternatives. They remain close to the original in scene, style, and level of detail while containing at least one visually incorrect or unsupported detail.
-
-Candidate differences may involve:
-
-- visible actors or actor attributes;
-- objects;
-- observable actions;
-- quantities;
-- direction or location;
-- visible outcome or consequence.
-
-Distractors should not depend on audio, speech, private mental states, motive, intent, causality, or information outside the visible footage.
-
-## 10.3 Distractor generator
-
-The existing alternatives were drafted with:
+The preserved drafting model is:
 
 ```text
 mistralai/Mistral-7B-Instruct-v0.3
 revision: c170c708c41dac9275d15a8fff4eca08d52bab71
-quantization: bnb_4bit
-precision: float16
 ```
 
-Mistral is a distractor generator only. It is not an evaluated VLM and does not define benchmark truth.
+The preserved generation configuration uses 4-bit loading, deterministic per-target seeds derived from project seed 42, greedy decoding, and prompt version `mistral_relaxed_distractors_v2`.
 
-## 10.4 Human validation
+Generator reproduction is an optional methodology utility. It is not part of evaluator inference and does not overwrite the approved study answer sets.
 
-The retained answer sets have already been manually reviewed:
+## 9.4 Human validation
 
-- **469** target sets total;
-- **431** accepted as generated;
-- **38** human edited;
-- **0** pending;
-- **0** rejected.
+The final 469 answer sets contain:
 
-Human review ensures that:
+```text
+431 accepted as generated
+38 human edited
+0 pending
+0 rejected
+```
 
-- the UCA annotation remains the best description;
-- both alternatives are grammatical and plausible;
-- each alternative contains a visible error or unsupported detail;
-- neither alternative becomes equally or more accurate than the original.
+Because human edits are part of the final scientific input, exact regeneration of the approved answer sets from the generator alone is neither required nor expected.
 
-The revised temporal-context experiment reuses these human-approved target/answer sets unchanged.
+## 9.5 Option-order control
 
-## 10.5 Option-order control
+A/B/C order is deterministic and fixed per target across all four temporal conditions and both evaluator models.
 
-Correct-answer positions remain balanced across the 469 targets:
+The final correct-option balance is:
 
 ```text
 A = 157
@@ -518,437 +293,269 @@ B = 156
 C = 156
 ```
 
-For each target, the exact same three options and option order must be used for all four conditions, both evaluators, and both frame densities.
+# 10. Evaluated Vision-Language Models
 
----
+The active evaluator cohort contains exactly two models.
 
-# 11. Evaluated VLMs
-
-The study evaluates exactly two publicly released, pretrained, off-the-shelf VLMs.
-
-No training, fine-tuning, adaptation, or optimization on UCA/UCF-Crime is performed by TCE.
-
-The manuscript should not claim that UCA/UCF-Crime was absent from upstream model pretraining unless independently established.
-
-## 11.1 Qwen3-VL-4B-Instruct
+## 10.1 Qwen3-VL-4B-Instruct
 
 ```text
-Qwen/Qwen3-VL-4B-Instruct
+model: Qwen/Qwen3-VL-4B-Instruct
 revision: ebb281ec70b05090aa6165b016eac8ec08e71b17
+precision: bfloat16
+quantization: none
+attention: flash_attention_2
 ```
 
-Planned study configuration:
+This model represents the Qwen vision-language family at a size compatible with the target local GPU.
 
-- BF16 weights/compute;
-- no weight quantization;
-- FlashAttention2;
-- official Qwen3-VL processing path;
-- fixed per-frame visual pixel budget of **65,536-131,072 pixels**;
-- fixed model-specific visual preprocessing across conditions/densities;
-- all canonical sampled frames retained.
-
-## 11.2 InternVL3.5-8B
+## 10.2 InternVL3.5-8B
 
 ```text
-OpenGVLab/InternVL3_5-8B
+model: OpenGVLab/InternVL3_5-8B
 revision: 9bb6a56ad9cc69db95e2d4eeb15a52bbcac4ef79
+precision: bfloat16
+quantization: 8-bit
+attention: flash_attention_2
 ```
 
-Planned study configuration:
+This model provides a second architecture family and a larger evaluator under the same scientific intervention.
 
-- BitsAndBytes 8-bit weight loading;
-- BF16 compute/image tensors;
-- FlashAttention2;
-- one 448×448 normalized visual patch per selected frame unless required official implementation behavior dictates otherwise;
-- fixed preprocessing across conditions/densities;
-- all canonical sampled frames retained.
+## 10.3 Cross-family purpose
 
-## 11.3 Cross-family purpose
+The evaluator pair is intended to test whether the temporal-context pattern is broadly reproducible across two contemporary VLM families. TCE does not average them into a single model score.
 
-The two evaluators provide evidence from distinct modern VLM families while keeping the study focused on within-model temporal-context effects.
+# 11. Prompt and Inference Protocol
 
----
+Each trial is a surveillance event-description multiple-choice question. The model is told that a target interval is present in the visible sequence and is shown options A, B, and C.
 
-# 12. Prompt and Inference Protocol
-
-The task prompt should remain condition-independent except for the target interval location within the visible input.
-
-Recommended core wording:
+The required output is only one option letter:
 
 ```text
-You are evaluating a target event in surveillance footage.
-
-Choose the option that most accurately describes the TARGET event.
-The footage before and after the target, if present, is context only.
-
-Target interval: {target_start_in_input:.2f}s to {target_end_in_input:.2f}s
-
-A. {option_a}
-B. {option_b}
-C. {option_c}
-
-Respond with only A, B, or C.
+A
+B
+or
+C
 ```
 
-Inference rules:
-
-- zero-shot evaluation;
-- deterministic decoding;
-- `do_sample = false`;
-- `max_new_tokens = 8`;
-- no conversational history between trials;
-- one target/question per inference instance;
-- identical answer options and option order for a target across all conditions/densities/models;
-- raw model output recorded before parsing;
-- invalid/nonconforming outputs retained and scored as incorrect;
-- no selective rerunning based on correctness.
-
-For ITE, the target interval in input begins at 0.00 s. For CTX1/CTX2/CTX3, its input-relative start is 1.00/2.00/3.00 s respectively.
-
----
-
-# 13. Main Experimental Size
-
-The main 4 fps experiment contains:
+Inference is deterministic:
 
 ```text
-469 targets × 4 conditions = 1,876 model-independent trials
-1,876 trials × 2 evaluator models = 3,752 model-trial observations
+do_sample = false
+max_new_tokens = 8
 ```
 
-The 8 fps ablation adds:
+A conservative parser accepts a bare option letter and a small set of syntactically explicit leading-answer forms. Ambiguous responses are marked invalid and scored incorrect rather than repaired by semantic interpretation.
+
+Runtime failures remain runtime failures and are not converted into predictions.
+
+# 12. Experimental Size
+
+The full active study is:
 
 ```text
-235 targets × 4 conditions × 2 models = 1,880 model-trial observations
+469 targets × 4 conditions × 2 evaluators = 3,752 model-trial observations
 ```
 
-The 4 fps rows for those 235 targets already exist within the main experiment and should be reused for density comparison rather than rerun unnecessarily.
+Each evaluator contributes:
 
----
+```text
+469 × 4 = 1,876 observations
+```
 
-# 14. Scoring
+The experimental unit for paired analysis is the retained source-video target.
 
-The primary outcome is multiple-choice accuracy.
+# 13. Scoring
 
-A response is valid only when the conservative parser can unambiguously recover A, B, or C under the predefined output grammar.
+Primary outcome:
 
-A runtime-successful but nonconforming response is retained and scored as incorrect rather than discarded or selectively repaired.
+```text
+multiple-choice accuracy
+```
 
-Report:
+For a runtime-successful trial:
 
-- accuracy by model and condition;
-- correct/incorrect counts;
-- valid/invalid response counts;
-- paired transitions where useful;
-- percentage-point differences for planned contrasts.
+- valid parsed choice equal to the correct option → `1`;
+- valid parsed choice not equal to the correct option → `0`;
+- invalid parse → `0`.
 
----
+Runtime failures are not silently treated as ordinary incorrect predictions; they block complete paired analysis until resolved under the study's failure policy.
 
-# 15. Statistical Analysis
+# 14. Statistical Analysis
 
-Because every retained target appears under every main condition for a given model, analysis is paired by target.
+The analysis is performed separately for Qwen and InternVL.
 
-## 15.1 Main omnibus test
+## 14.1 Omnibus test
 
-For each evaluator, run **Cochran's Q** across:
+Cochran's Q tests whether paired binary accuracy differs across the four repeated conditions:
 
 ```text
 ITE, CTX1, CTX2, CTX3
 ```
 
-## 15.2 Planned pairwise contrasts
+## 14.2 Planned pairwise contrasts
 
-The primary planned contrasts are:
-
-```text
-CTX1 - ITE
-CTX2 - CTX1
-CTX3 - CTX2
-CTX3 - ITE
-```
-
-These contrasts directly capture:
-
-- the first addition of context;
-- incremental expansion from 1 s to 2 s;
-- incremental expansion from 2 s to 3 s;
-- the full-horizon difference from isolated viewing.
-
-Use exact two-sided McNemar tests for these paired binary outcomes.
-
-Apply **Holm correction within each evaluator across the four planned pairwise tests**.
-
-## 15.3 Bootstrap confidence intervals
-
-For condition accuracies and paired accuracy differences, compute:
+The four pre-specified exact two-sided McNemar comparisons are:
 
 ```text
-10,000 deterministic bootstrap resamples
-95% confidence intervals
-resampling unit: source video
-interval type: percentile bootstrap
-project seed: 42
+CTX1 vs ITE
+CTX2 vs CTX1
+CTX3 vs CTX2
+CTX3 vs ITE
 ```
 
-Because the final design contains one retained target per source video, source-video and target-level resampling units coincide here.
+Holm correction is applied across these four tests within each evaluator.
 
-Do **not** describe these intervals as BCa. They are percentile bootstrap intervals based on direct 2.5th and 97.5th percentiles.
+For each contrast, report the direction and size of the accuracy difference, discordant transition counts, exact p-value, and Holm-adjusted p-value.
 
-## 15.4 Secondary analyses
+## 14.3 Bootstrap confidence intervals
 
-Category-level results may be reported descriptively if space permits. They should not be over-interpreted because per-category sample sizes are smaller and the study is not powered primarily for category-specific hypotheses.
+Use 10,000 percentile bootstrap resamples with seed 42.
 
-## 15.5 Ablation statistics
+The resampling unit is the source-video target, preserving the four-condition paired vector within every bootstrap draw.
 
-The 8 fps analysis is secondary. At minimum report, on the same 235 targets:
+Report 95% confidence intervals for condition accuracies and planned accuracy differences.
 
-- 4 fps and 8 fps accuracy for each condition;
-- the four main context contrasts at each density;
-- 8 fps minus 4 fps condition-wise differences;
-- percentile bootstrap confidence intervals for these differences.
+## 14.4 Secondary summaries
 
-Exact McNemar comparisons between 4 fps and 8 fps within each condition may be generated as supporting statistics, with Holm correction across the four density comparisons, but they should remain clearly labeled as ablation results rather than main hypotheses.
+Category-level descriptive summaries may be reported if useful, but they are secondary and should not replace the pre-specified paired analysis.
 
----
+# 15. Interpretation Rules
 
-# 16. Interpretation Rules
+Results should be phrased as evidence about model performance under controlled visibility of temporal context.
 
-The study succeeds scientifically whether increasing context:
+Appropriate language includes:
 
-- improves accuracy;
-- produces diminishing returns;
-- plateaus;
-- or eventually reduces accuracy.
+- “accuracy increased when 1 second of bidirectional context was added”;
+- “performance plateaued after CTX1”;
+- “the two evaluator families showed different responses to longer context”;
+- “CTX3 improved accuracy relative to ITE for this benchmark.”
 
-The manuscript should distinguish these possibilities rather than assume monotonic improvement.
+Avoid claims that the experiment establishes:
 
-Appropriate statements include:
+- causal understanding of criminal behavior;
+- intent recognition;
+- guilt or legal culpability;
+- operational investigative reliability;
+- general superiority of longer video inputs outside this design.
 
-- “CTX1 improved accuracy relative to ITE by ...”
-- “The incremental CTX2 gain over CTX1 was ...”
-- “Performance plateaued beyond ...”
-- “CTX3 did not significantly improve over CTX2 ...”
-- “The temporal-context pattern remained similar at 8 fps ...”
+# 16. Why the Design Is Strong
 
-Avoid:
+The central strengths are:
 
-- claiming that all additional video is beneficial or harmful;
-- interpreting non-significance as proof of equivalence;
-- claiming that 4 fps is universally optimal;
-- treating the 8 fps ablation as a search for the best frame rate;
-- claiming causal mechanisms inside the model beyond the controlled input manipulation;
-- claiming operational forensic reliability from benchmark accuracy.
+1. **Human-grounded target judgments.** The correct event description is anchored in retained human annotations and reviewed answer sets.
+2. **Paired cumulative manipulation.** The same target is re-evaluated as only the adjacent visible temporal horizon expands.
+3. **Same-video continuity.** Context is natural adjacent footage rather than donor or synthetic context.
+4. **Fixed answer-side variables.** Option text, order, correct answer, and prompt remain unchanged across conditions.
+5. **Canonical model-independent frames.** The same selected native frames are presented to both evaluator families.
+6. **Pre-specified paired statistics.** Omnibus and planned pairwise tests match the repeated-measures structure.
 
----
+# 17. Bidirectional-Context Limitation
 
-# 17. Why the Revised Design Is Stronger
+The study adds context symmetrically before and after the target. It therefore cannot determine whether preceding context, following context, or their interaction is primarily responsible for any observed performance change.
 
-The cumulative same-video design removes a major interpretive weakness of attaching unrelated footage to the target.
+That directional decomposition is a possible future study, not part of the active TCE design.
 
-Every context condition now preserves:
+# 18. Computational Considerations as Scientific Safeguards
 
-- the same camera/source video;
-- scene continuity;
-- natural temporal progression;
-- the same target event;
-- a nested temporal window.
+The fixed 4 fps design keeps the longest CTX3 inputs at roughly 30–40 canonical frames, which is compatible with the intended local hardware and avoids condition-specific frame dropping.
 
-The study therefore asks a cleaner question:
+Before a full run, the largest canonical CTX3 input should be exercised for each evaluator. If a model cannot process the active canonical input, the failure should be reported and resolved without changing the scientific sampling rule for only that model.
 
-> **How much continuous same-video temporal evidence around the target is useful?**
+# 19. Ethics and Responsible Use
 
-The cumulative design also has direct investigative meaning because reviewers can translate CTX1/CTX2/CTX3 into seconds of footage to inspect around an event.
+UCF-Crime contains surveillance footage of anomalous and criminal events. TCE should be framed as a controlled benchmark study rather than as a deployment-ready criminal-justice system.
 
----
+The study does not support autonomous enforcement, identification, guilt attribution, sentencing, or legal decision-making. Model outputs are benchmark responses to a constrained question format and may contain errors or biases.
 
-# 18. Unidirectional Context Limitation
+Human oversight remains essential for any real-world interpretation of surveillance evidence.
 
-The primary experiment uses bidirectional context because investigative review may benefit from both preceding and subsequent footage and because this keeps the experiment compact and fully paired.
-
-Recommended limitation wording:
-
-> **We focus on bidirectional temporal context because investigative review commonly benefits from both preceding and subsequent footage, and this keeps the primary experiment compact and fully paired. Past-only and future-only context may have asymmetric effects and are left for future study.**
-
-Also state:
-
-> **The present design does not distinguish whether gains arise primarily from preceding or following context.**
-
----
-
-# 19. Computational Considerations as Scientific Safeguards
-
-The main 4 fps design intentionally keeps CTX3 around 30–40 frames, which is close to previously demonstrated practical multi-frame workloads for the selected local evaluator setup.
-
-The 8 fps ablation raises CTX3 to approximately 60–80 frames. It is therefore a useful stress test of sampling sensitivity but must pass targeted feasibility checks before running the full 235-target subset.
-
-Ablation infeasibility must not be “solved” by silently dropping selected frames, changing density per model, reducing only the longest examples, or using a different context definition. Such changes would undermine the paired design.
-
----
-
-# 20. Ethics and Responsible Use
-
-TCE evaluates machine interpretation of research surveillance footage. It does not identify individuals, infer protected attributes, or make legal decisions.
-
-The manuscript should frame VLMs as potential **human-supervised investigative decision-support tools**, not autonomous investigators or evidentiary authorities.
-
-Do not claim that:
-
-- a model output establishes guilt;
-- an event description establishes intent or motive;
-- benchmark accuracy demonstrates courtroom reliability;
-- the system can replace human investigators;
-- the benchmark evaluates individual risk or criminal propensity.
-
----
-
-# 21. Limitations
+# 20. Limitations
 
 ## Dataset scope
 
-The study is restricted to anomalous/crime videos from UCF-Crime/UCA. Results may not generalize to other camera systems, locations, event distributions, or policing environments.
+The study is limited to the retained UCF-Crime/UCA target set and may not generalize to other camera systems, environments, cultures, event taxonomies, or video qualities.
 
 ## Task format
 
-The evaluation uses controlled three-option description selection rather than unrestricted investigative reporting.
+Three-option multiple-choice accuracy is controlled and easy to score, but it does not measure open-ended narrative quality or complete scene understanding.
 
 ## Bidirectional context
 
-The study does not distinguish preceding-context effects from following-context effects.
+Before/after contributions are not separated.
 
 ## Maximum horizon
 
-The largest tested horizon is 3 seconds before and 3 seconds after the target because all 469 retained targets satisfy that eligibility requirement. Results should not be extrapolated automatically to much longer context windows.
+The active design stops at 3 seconds on each side of the target. It does not establish what happens with much longer temporal histories.
 
-## Frame density
+## Fixed frame sampling
 
-The main experiment samples at 4 fps. The 8 fps subset ablation tests robustness to denser temporal sampling but does not establish a universal optimal frame rate.
+The study uses one fixed 4 fps sampling rule. It does not claim that 4 fps is universally optimal, and conclusions should remain tied to this operationalization.
 
 ## Model coverage
 
-Two modern open VLM families provide cross-family evidence but do not represent every current or proprietary system.
+Only two evaluator families are included.
 
 ## Pretraining provenance
 
-TCE does not train or fine-tune the evaluators on UCA/UCF-Crime, but the complete upstream pretraining corpora are not established here.
+As with contemporary foundation models generally, complete provenance of all pretraining data may be unavailable, limiting claims about possible overlap with benchmark content.
 
 ## Distractor construction
 
-The incorrect alternatives were model-assisted and human-reviewed. This supports controlled paired comparison but does not reproduce every ambiguity encountered in real investigative work.
+The final alternatives are human-reviewed, but the multiple-choice formulation remains partly dependent on the quality and difficulty of those alternatives.
 
 ## Operational interpretation
 
-Benchmark accuracy is not equivalent to forensic validity, admissibility, or safe autonomous use.
+Benchmark accuracy is not equivalent to evidentiary reliability in a real investigation or legal process.
 
----
+# 21. Main Paper Contributions
 
-# 22. Main Paper Contributions
+The paper should emphasize three contributions:
 
-The manuscript should emphasize approximately three contributions:
+1. **A human-grounded paired temporal-context benchmark design** for surveillance event profiling, keeping the target judgment fixed while continuous same-video context expands.
+2. **A cumulative temporal-horizon evaluation** across ITE, CTX1, CTX2, and CTX3 using one fixed canonical 4 fps frame-sampling rule.
+3. **Cross-family evidence from two off-the-shelf VLM evaluators** under identical targets, prompts, answer sets, option order, and canonical frames.
 
-1. **Cumulative temporal-context evaluation.** A controlled paired protocol that evaluates the same human-grounded surveillance target while continuously expanding same-video context from isolation to 1-, 2-, and 3-second bidirectional horizons.
-2. **Human-grounded surveillance-event benchmark.** A 469-target UCA/UCF-Crime evaluation using human-authored target descriptions, human-reviewed alternatives, and identical answer sets across conditions.
-3. **Cross-model evidence with sampling robustness.** Two off-the-shelf VLM families are evaluated under the same temporal-horizon intervention, with a predefined 8 fps higher-density ablation checking whether the main conclusions depend on 4 fps sampling.
-
-Do not present distractor generation itself as the primary novelty.
-
----
-
-# 23. AAIML Manuscript Guidance
+# 22. AAIML Manuscript Guidance
 
 ## Final title
 
 **Human-Grounded Evaluation of Temporal Context for Criminal Justice Event Profiling with Vision-Language Models**
 
-The title remains appropriate because the revised contribution is still fundamentally an evaluation of temporal context.
-
 ## Recommended structure
 
-1. Introduction
-2. Related Work
-3. Methodology
-4. Experimental Setup
-5. Results and Discussion
-6. Limitations and Future Work
-7. Conclusion
-8. References
+A compact six-page paper can use:
 
-Keep the paper to approximately six double-column pages including references.
+1. Introduction and motivation
+2. Related work and novelty boundary
+3. TCE design and human-grounded task
+4. Evaluators and statistical protocol
+5. Main results
+6. Discussion, limitations, ethics, and conclusion
 
 ## Primary methodology figure
 
-The main figure should show four aligned cumulative conditions:
+The main figure should show one target event and the four nested conditions:
 
 ```text
-ITE:   [ target ]
-CTX1:  [ 1 s before ][ target ][ 1 s after ]
-CTX2:  [ 2 s before ........ ][ target ][ ........ 2 s after ]
-CTX3:  [ 3 s before ................ ][ target ][ ................ 3 s after ]
+ITE
+CTX1 = target + 1s before/after
+CTX2 = target + 2s before/after
+CTX3 = target + 3s before/after
 ```
 
-The figure should communicate that:
-
-- all footage comes from the same source video;
-- context remains temporally continuous;
-- the target is fixed;
-- answer options/order are fixed;
-- frame density is 4 fps throughout the main experiment;
-- CTX1 is contained in CTX2, which is contained in CTX3.
+The caption should state that all conditions use the same target, answer set, option order, evaluator checkpoint, and source-time-anchored 4 fps frame rule.
 
 ## Main table
 
-Recommended main columns:
-
-| Model | ITE | CTX1 | CTX2 | CTX3 | CTX1−ITE | CTX2−CTX1 | CTX3−CTX2 | CTX3−ITE |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-
-A compact significance marker can be used for Holm-adjusted planned contrasts.
-
-## Ablation table
-
-If space permits, report the 235-target subset compactly:
-
-| Model | Density | ITE | CTX1 | CTX2 | CTX3 | Temporal-pattern summary |
-|---|---:|---:|---:|---:|---:|---|
-
-The purpose is robustness, not optimization.
+For each evaluator, report condition accuracy and 95% confidence intervals plus the four planned paired contrasts and Holm-adjusted p-values.
 
 ## Writing style
 
-Use neutral result language and clearly distinguish descriptive patterns from statistically supported differences.
+Use “temporal context,” “visible temporal horizon,” “same-video adjacent footage,” and “paired target-level evaluation.” Avoid language implying that longer context is inherently better or that the benchmark measures legal truth.
 
-Do not discuss repository-development chronology, smoke-test iterations, or engineering history as empirical findings in the paper.
+# 23. Final Research Position
 
----
+The active TCE study can be summarized as:
 
-# 24. References and Core Sources
-
-Use formal published versions where available and verify bibliographic details immediately before submission.
-
-Core literature categories should include:
-
-1. UCF-Crime.
-2. UCA.
-3. ConTra.
-4. Work on required long-term temporal context in video/action understanding.
-5. UCVL.
-6. Holmes-VAU.
-7. SurveillanceVQA-589K.
-8. VALU.
-9. StreamWatch.
-10. Qwen3-VL technical/model reference.
-11. InternVL3.5 technical/model reference.
-12. Mistral 7B if distractor-generation details are retained in the paper.
-
-Holmes-VAU is particularly relevant to the frame-density discussion: its frame-count ablation shows that sampled-frame count can affect performance, but that task and design differ from TCE's paired cumulative temporal-horizon intervention.
-
----
-
-# 25. Final Research Position
-
-TCE should remain a **controlled human-grounded temporal-context evaluation study**.
-
-> **For each human-grounded surveillance target, TCE holds the task and target judgment fixed while continuously expanding the same-video temporal horizon from the isolated event to 1, 2, and 3 seconds of bidirectional context. Uniform 4 fps sampling makes temporal extent the main experimental variable, while a predefined 8 fps subset ablation tests whether the resulting pattern is robust to denser frame sampling.**
-
-The central scientific principle is:
-
-> **Time is the scientific question; frame density is the robustness check.**
+> **For each human-grounded surveillance target, TCE holds the event judgment and evaluation task fixed while continuously expanding the same-video temporal horizon from the isolated target to 1, 2, and 3 seconds of bidirectional context. One source-time-anchored 4 fps frame rule is used throughout, making temporal extent the experimental variable evaluated across two vision-language-model families.**

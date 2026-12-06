@@ -23,13 +23,11 @@ def _method_contract(config: Mapping[str, Any]) -> dict[str, Any]:
     expected_context = {"ITE": 0, "CTX1": 1, "CTX2": 2, "CTX3": 3}
     if not isinstance(context_seconds, Mapping) or {k: int(context_seconds.get(k, -1)) for k in CONDITIONS} != expected_context:
         raise TCEError("Method diagram requires ITE/CTX1/CTX2/CTX3 context horizons 0/1/2/3 seconds")
-    if int(frames.get("main_fps", 0)) != 4 or int(frames.get("ablation_fps", 0)) != 8:
-        raise TCEError("Method diagram requires 4 fps main sampling and 8 fps ablation sampling")
+    if int(frames.get("sampling_fps", 0)) != 4:
+        raise TCEError("Method diagram requires fixed 4 fps sampling")
     return {
         "target_count": int(data.get("expected_target_count", 469)),
-        "main_fps": 4,
-        "ablation_fps": 8,
-        "ablation_count": int(config.get("ablation", {}).get("target_count", 235)),
+        "sampling_fps": 4,
     }
 
 
@@ -95,7 +93,6 @@ def build_tce_method_diagram(
         c.setFillColor(muted)
         description = "isolated target" if seconds == 0 else f"{seconds}-s bidirectional context"
         c.drawString(label_x, y + 2, description)
-
         if seconds:
             before_x = target_x - seconds * unit
             _draw_segment(c, before_x, y, seconds * unit, h, label=f"{seconds}s before", fill=context_fill, stroke=context_stroke)
@@ -111,8 +108,8 @@ def build_tce_method_diagram(
     c.setFont("Helvetica", 9.2)
     c.setFillColor(muted)
     c.drawString(48, 84, "source video • target event • A/B/C options and order • prompt • evaluator checkpoint • sampling rule")
-    c.drawString(48, 66, f"Main: {method['target_count']} targets at {method['main_fps']} fps.  Robustness ablation: {method['ablation_count']} targets at {method['ablation_fps']} fps.")
-    c.drawString(48, 48, "4 fps frames are the even-index subset of the source-time-anchored 8 fps master grid.")
+    c.drawString(48, 66, f"Study: {method['target_count']} targets × 4 conditions × 2 evaluators; fixed {method['sampling_fps']} fps sampling.")
+    c.drawString(48, 48, "Canonical frames are selected on one source-time-anchored 4 fps grid and reused across evaluators.")
 
     c.showPage()
     c.save()

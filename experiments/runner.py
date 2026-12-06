@@ -1,4 +1,4 @@
-"""Incremental deterministic inference runner for TCE."""
+"""Incremental deterministic inference runner for the fixed-4-fps TCE study."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -7,8 +7,8 @@ from typing import Any, Mapping, Sequence
 
 from data.processes.common import CONDITIONS, TCEError, configured_path, format_float, write_csv_atomic
 from data.processes.frames import decode_trial_frames, load_frame_sampling
-from data.processes.targets import load_ablation_targets, load_targets
-from data.processes.trials import construct_trials, load_main_trials
+from data.processes.targets import load_targets
+from data.processes.trials import SAMPLING_FPS, load_main_trials
 from data.processes.validate import validate_all
 from models.evaluators.base import build_prompt
 from models.registry import get_evaluator
@@ -38,36 +38,38 @@ def _read_existing(config: Mapping[str, Any]) -> list[dict[str, str]]:
 
 
 def _persist(config: Mapping[str, Any], rows: Sequence[Mapping[str, object]]) -> None:
-    ordered = sorted(rows, key=lambda r: (str(r.get("model", "")), int(str(r.get("sampling_fps", "0")) or 0), str(r.get("target_id", "")), CONDITIONS.index(str(r.get("condition", "ITE")))))
+    ordered = sorted(
+        rows,
+        key=lambda r: (
+            str(r.get("model", "")),
+            str(r.get("target_id", "")),
+            CONDITIONS.index(str(r.get("condition", "ITE"))),
+        ),
+    )
     write_csv_atomic(raw_predictions_path(config), RAW_FIELDS, ordered)
 
 
 def select_trials(
-    config: Mapping[str, Any], *, sampling_fps: int = 4, ablation_only: bool = False,
-    target_id: str | None = None, conditions: Sequence[str] | None = None, limit: int | None = None,
+    config: Mapping[str, Any], *, target_id: str | None = None,
+    conditions: Sequence[str] | None = None, limit: int | None = None,
 ) -> list[dict[str, str]]:
-    if sampling_fps == 4:
-        rows = load_main_trials(config)
-        if ablation_only:
-            allowed = {row["target_id"] for row in load_ablation_targets(config)}
-            rows = [row for row in rows if row["target_id"] in allowed]
-    elif sampling_fps == 8:
-        if not ablation_only:
-            raise TCEError("8 fps full-dataset execution is not part of TCE; use --ablation-only")
-        rows = construct_trials(config, sampling_fps=8, ablation_only=True)
-    else:
-        raise TCEError("sampling_fps must be 4 or 8")
+    rows = load_main_trials(config)
     if target_id:
         rows = [row for row in rows if row["target_id"] == target_id]
-        if not rows: raise TCEError(f"Unknown or out-of-scope target_id: {target_id}")
+        if not rows:
+            raise TCEError(f"Unknown target_id: {target_id}")
     if conditions:
         unknown = set(conditions) - set(CONDITIONS)
-        if unknown: raise TCEError(f"Unknown conditions: {sorted(unknown)}")
-        wanted = set(conditions); rows = [row for row in rows if row["condition"] in wanted]
+        if unknown:
+            raise TCEError(f"Unknown conditions: {sorted(unknown)}")
+        wanted = set(conditions)
+        rows = [row for row in rows if row["condition"] in wanted]
     if limit is not None:
-        if limit <= 0: raise TCEError("--limit must be positive")
+        if limit <= 0:
+            raise TCEError("--limit must be positive")
         target_ids = sorted({row["target_id"] for row in rows})[:limit]
-        allowed = set(target_ids); rows = [row for row in rows if row["target_id"] in allowed]
+        allowed = set(target_ids)
+        rows = [row for row in rows if row["target_id"] in allowed]
     rows.sort(key=lambda r: (r["target_id"], CONDITIONS.index(r["condition"])))
     return rows
 
@@ -75,7 +77,10 @@ def select_trials(
 def _sampling_available(config: Mapping[str, Any], trials: Sequence[Mapping[str, str]]) -> None:
     sampling = load_frame_sampling(config)
     available = {(row["target_id"], row["condition"], row["sampling_fps"]) for row in sampling}
-    missing = [row for row in trials if (row["target_id"], row["condition"], row["sampling_fps"]) not in available]
+    missing = [
+        row for row in trials
+        if (row["target_id"], row["condition"], row["sampling_fps"]) not in available
+    ]
     if missing:
         sample = missing[0]
         raise TCEError(
@@ -84,8 +89,12 @@ def _sampling_available(config: Mapping[str, Any], trials: Sequence[Mapping[str,
         )
 
 
-def run_trials(config: Mapping[str, Any], *, model_name: str, trials: Sequence[dict[str, str]], force: bool = False) -> dict[str, int]:
-    if not trials: raise TCEError("No trials selected")
+def run_trials(
+    config: Mapping[str, Any], *, model_name: str,
+    trials: Sequence[dict[str, str]], force: bool = False,
+) -> dict[str, int]:
+    if not trials:
+        raise TCEError("No trials selected")
     validate_all(config)
     _sampling_available(config, trials)
     existing = _read_existing(config)
@@ -98,7 +107,8 @@ def run_trials(config: Mapping[str, Any], *, model_name: str, trials: Sequence[d
             key = (model_name, trial["trial_id"])
             prior = by_key.get(key)
             if prior and str(prior.get("runtime_success", "")).lower() == "true" and not force:
-                skipped += 1; continue
+                skipped += 1
+                continue
             base = {
                 "model": model_name, "model_id": evaluator.model_id, "model_revision": evaluator.revision,
                 "trial_id": trial["trial_id"], "target_id": trial["target_id"], "source_id": trial["source_id"],
@@ -107,8 +117,9 @@ def run_trials(config: Mapping[str, Any], *, model_name: str, trials: Sequence[d
             try:
                 frames = decode_trial_frames(config, trial)
                 prompt = build_prompt(trial)
-                result = evaluator.evaluate(frames, prompt, sampling_fps=int(trial["sampling_fps"]))
-                row = {**base,
+                result = evaluator.evaluate(frames, prompt, sampling_fps=SAMPLING_FPS)
+                row = {
+                    **base,
                     "raw_response": result["raw_response"], "parsed_choice": result["parsed_choice"],
                     "valid_parse": str(bool(result["valid_parse"])).lower(), "runtime_success": "true",
                     "error_type": "", "error_message": "",
@@ -119,16 +130,21 @@ def run_trials(config: Mapping[str, Any], *, model_name: str, trials: Sequence[d
                     "completed_at": datetime.now(timezone.utc).isoformat(),
                 }
             except Exception as exc:
-                row = {**base, "raw_response": "", "parsed_choice": "", "valid_parse": "false", "runtime_success": "false",
-                       "error_type": type(exc).__name__, "error_message": str(exc), "preprocess_time_sec": "",
-                       "inference_time_sec": "", "total_time_sec": "", "peak_vram_mb": "",
-                       "completed_at": datetime.now(timezone.utc).isoformat()}
-                by_key[key] = row; _persist(config, list(by_key.values()))
+                row = {
+                    **base, "raw_response": "", "parsed_choice": "", "valid_parse": "false",
+                    "runtime_success": "false", "error_type": type(exc).__name__, "error_message": str(exc),
+                    "preprocess_time_sec": "", "inference_time_sec": "", "total_time_sec": "",
+                    "peak_vram_mb": "", "completed_at": datetime.now(timezone.utc).isoformat(),
+                }
+                by_key[key] = row
+                _persist(config, list(by_key.values()))
                 raise TCEError(f"{model_name} failed on {trial['target_id']}/{trial['condition']}: {exc}") from exc
-            by_key[key] = row; _persist(config, list(by_key.values())); completed += 1
+            by_key[key] = row
+            _persist(config, list(by_key.values()))
+            completed += 1
             print(
                 f"{model_name} {index}/{len(trials)} {trial['target_id']} {trial['condition']} "
-                f"{trial['sampling_fps']}fps frames={len(frames)} choice={row['parsed_choice'] or 'INVALID'} "
+                f"{SAMPLING_FPS}fps frames={len(frames)} choice={row['parsed_choice'] or 'INVALID'} "
                 f"runtime=PASS preprocess=PASS generation=PASS inference_sec={row['inference_time_sec']} "
                 f"vram_mb={row['peak_vram_mb'] or 'n/a'}"
             )
@@ -142,13 +158,14 @@ def representative_target(config: Mapping[str, Any]) -> str:
     return min(targets, key=lambda r: (abs(float(r["duration_sec"]) - 3.0), r["target_id"]))["target_id"]
 
 
-def feasibility_target(config: Mapping[str, Any], *, sampling_fps: int = 8, condition: str = "CTX3", ablation_only: bool = True) -> tuple[str, int]:
-    allowed = {row["target_id"] for row in load_ablation_targets(config)} if ablation_only else {row["target_id"] for row in load_targets(config)}
+def feasibility_target(config: Mapping[str, Any], *, condition: str = "CTX3") -> tuple[str, int]:
+    if condition not in CONDITIONS:
+        raise TCEError(f"Unknown condition: {condition}")
     counts: dict[str, int] = {}
     for row in load_frame_sampling(config):
-        if row["sampling_fps"] == str(sampling_fps) and row["condition"] == condition and row["target_id"] in allowed:
+        if row["sampling_fps"] == str(SAMPLING_FPS) and row["condition"] == condition:
             counts[row["target_id"]] = counts.get(row["target_id"], 0) + 1
     if not counts:
-        raise TCEError(f"No {sampling_fps} fps {condition} sampling exists; run `tce data prepare` first")
+        raise TCEError(f"No {SAMPLING_FPS} fps {condition} sampling exists; run `tce data prepare` first")
     tid = min(counts, key=lambda t: (-counts[t], t))
     return tid, counts[tid]

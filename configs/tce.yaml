@@ -1,6 +1,6 @@
 project:
   name: TCE
-  version: "0.2.3"
+  version: "0.3.0"
   seed: 42
 
 paths:
@@ -31,20 +31,12 @@ experiment:
     CTX3: 3
 
 frames:
-  master_fps: 8
-  main_fps: 4
-  ablation_fps: 8
+  sampling_fps: 4
   grid_anchor_sec: 0.0
   selection: nearest_native_frame
   tie_break: later_native_index
   persist_images: false
   persist_sampling_metadata: true
-
-ablation:
-  enabled: true
-  target_count: 235
-  stratify_by: crime_category
-  seed: 42
 
 models:
   generators:

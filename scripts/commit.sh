@@ -1,110 +1,117 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-MESSAGE="TCE implementation update"
-PUSH=0
+COMMIT_MESSAGE="TCE implementation update"
 
-usage() {
-  cat <<'EOF'
-Usage: scripts/commit.sh [-m "message"] [--push]
-
-Cleans common local residues, stages repository changes, commits when needed,
-optionally pushes, and always creates ~/tce.zip from the committed Git state.
-
-The archive contains Git-tracked files only. Local datasets, model weights,
-runtime results, caches, and other ignored files are not included.
-EOF
-}
-
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    -m|--message)
-      MESSAGE="${2:?missing commit message}"
-      shift 2
-      ;;
-    --push)
-      PUSH=1
-      shift
-      ;;
-    -h|--help)
-      usage
-      exit 0
-      ;;
-    *)
-      echo "Unknown argument: $1" >&2
-      usage >&2
-      exit 2
-      ;;
-  esac
-done
+if [ "$#" -ne 0 ]; then
+  echo "Usage: ./scripts/commit.sh" >&2
+  exit 2
+fi
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
-  echo "Not inside a Git repository." >&2
+  echo "Error: not inside a Git repository." >&2
   exit 1
 }
+cd -- "$ROOT"
 
-cd "$ROOT"
+ZIP_PATH="$HOME/tce.zip"
 
-ZIP_PATH="$(cd "$ROOT/.." && pwd)/tce.zip"
+# Never traverse or modify large/local assets during cleanup.
+PRUNE=(
+  -path './.git'
+  -o -path './.venv'
+  -o -path './venv'
+  -o -path './env'
+  -o -path './.env'
+  -o -path './node_modules'
+  -o -path './experiments/results'
+  -o -path './data/generated'
+  -o -path './designer/diagrams'
+  -o -path './data/dataset/uca/UCF_Crimes/UCF_Crimes/Videos'
+  -o -path './models/generators/mistral/checkpoint'
+  -o -path './models/evaluators/qwen3/checkpoint'
+  -o -path './models/evaluators/internvl35/checkpoint'
+)
+
+remove_matches() {
+  find . \( "${PRUNE[@]}" \) -prune -o "$@" -print0 \
+    | while IFS= read -r -d '' path; do
+        echo "Removing: $path"
+        rm -rf -- "$path"
+      done
+}
 
 echo "TCE repository: $ROOT"
+echo "Cleaning local development residue..."
 
-# Clean ordinary local development residue only.
-find . \
-  -type d \
-  \( \
-    -name __pycache__ \
-    -o -name .pytest_cache \
-    -o -name .mypy_cache \
-    -o -name .ruff_cache \
-  \) \
-  -not -path './.git/*' \
-  -prune \
-  -exec rm -rf {} + \
-  2>/dev/null || true
+remove_matches -type d \( \
+  -name '__pycache__' -o \
+  -name '.pytest_cache' -o \
+  -name '.mypy_cache' -o \
+  -name '.ruff_cache' -o \
+  -name '.nox' -o \
+  -name '.tox' -o \
+  -name '.hypothesis' -o \
+  -name '.ipynb_checkpoints' -o \
+  -name '.cache' -o \
+  -name '.eggs' -o \
+  -name 'htmlcov' -o \
+  -name '.staging' -o \
+  -name '*.egg-info' \
+\)
 
-find . \
-  -type f \
-  \( \
-    -name '*.pyc' \
-    -o -name '*.pyo' \
-    -o -name '*.log' \
-    -o -name '*.tmp' \
-  \) \
-  -not -path './.git/*' \
-  -delete \
-  2>/dev/null || true
+remove_matches -type f \( \
+  -name '*.pyc' -o \
+  -name '*.pyo' -o \
+  -name '*.pyd' -o \
+  -name '*.log' -o \
+  -name '*.tmp' -o \
+  -name '*.swp' -o \
+  -name '*.swo' -o \
+  -name '.coverage' -o \
+  -name '.coverage.*' -o \
+  -name '.DS_Store' \
+\)
 
 echo
-echo "Repository status:"
+echo "Repository status before commit:"
 git status --short
 
 echo
-echo "Staging changes..."
+echo "Staging repository changes..."
 git add -A
+
+# Hard safety gate: large local assets must never be staged, even if ignore rules regress.
+while IFS= read -r -d '' staged; do
+  case "$staged" in
+    data/dataset/uca/UCF_Crimes/UCF_Crimes/Videos/*|\
+    models/generators/mistral/checkpoint/*|\
+    models/evaluators/qwen3/checkpoint/*|\
+    models/evaluators/internvl35/checkpoint/*)
+      if [ "${staged##*/}" != ".gitkeep" ]; then
+        echo "Error: refusing to commit protected local asset: $staged" >&2
+        git restore --staged -- "$staged" 2>/dev/null || true
+        exit 1
+      fi
+      ;;
+  esac
+done < <(git diff --cached --name-only -z)
 
 if git diff --cached --quiet; then
   echo "No staged changes to commit."
 else
   echo "Committing changes..."
-  git commit -m "$MESSAGE"
-fi
-
-if [ "$PUSH" -eq 1 ]; then
-  echo
-  echo "Pushing to remote..."
-  git push
+  git commit -m "$COMMIT_MESSAGE"
 fi
 
 echo
-echo "Creating archive: $ZIP_PATH"
-rm -f -- "$ZIP_PATH"
+echo "Pushing current branch to its configured remote..."
+git push
 
-git archive \
-  --format=zip \
-  --prefix=tce/ \
-  --output="$ZIP_PATH" \
-  HEAD
+echo
+echo "Creating committed repository archive: $ZIP_PATH"
+rm -f -- "$ZIP_PATH"
+git archive --format=zip --prefix=tce/ --output="$ZIP_PATH" HEAD
 
 echo
 echo "TCE commit workflow complete."

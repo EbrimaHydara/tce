@@ -9,7 +9,7 @@ from . import designer as designer_cli
 from . import experiments as experiments_cli
 from . import models as models_cli
 
-__version__ = "0.2.3"
+__version__ = "0.3.0"
 
 
 def build_parser():

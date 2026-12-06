@@ -6,18 +6,14 @@ from data.processes.common import load_config
 from data.processes.frames import load_frame_sampling
 from data.processes.process import prepare_data
 from data.processes.sources import load_sources
-from data.processes.targets import load_ablation_targets, load_targets
+from data.processes.targets import load_targets
 from data.processes.trials import load_main_trials
 from data.processes.validate import validate_all
 
 
 def _generate(args) -> int:
     from data.processes.generate import generate_distractors
-    result = generate_distractors(
-        config_path=args.config,
-        limit=args.limit,
-        force=args.force,
-    )
+    result = generate_distractors(config_path=args.config, limit=args.limit, force=args.force)
     print("generation: PASS")
     print(" ".join(f"{k}={v}" for k, v in result.items()))
     print("authoritative metadata unchanged: data/metadata/distractors.csv")
@@ -45,17 +41,13 @@ def _summary(args) -> int:
     sources = load_sources(cfg)
     targets = load_targets(cfg)
     trials = load_main_trials(cfg)
-    abl = load_ablation_targets(cfg)
     frames = load_frame_sampling(cfg)
     cats = Counter(r["crime_category"] for r in targets)
     fps_rows = Counter(r["sampling_fps"] for r in frames)
-    fps_targets = {
-        fps: len({r["target_id"] for r in frames if r["sampling_fps"] == fps})
-        for fps in ("4", "8")
-    }
+    fps_targets = len({r["target_id"] for r in frames if r["sampling_fps"] == "4"})
     print(
         f"sources={len(sources)} targets={len(targets)} categories={len(cats)} "
-        f"main_trials={len(trials)} ablation_targets={len(abl)}"
+        f"trials={len(trials)}"
     )
     print(
         "correct positions: "
@@ -64,10 +56,7 @@ def _summary(args) -> int:
             for x in ("A", "B", "C")
         )
     )
-    print(
-        f"frame rows: 4fps={fps_rows.get('4', 0)} 8fps={fps_rows.get('8', 0)}; "
-        f"targets: 4fps={fps_targets['4']} 8fps={fps_targets['8']}"
-    )
+    print(f"frame rows: 4fps={fps_rows.get('4', 0)}; targets: 4fps={fps_targets}")
     return 0
 
 
@@ -88,17 +77,9 @@ def register_parser(subparsers):
     q.set_defaults(_handler=_generate)
 
     for name, help_text, handler in (
-        (
-            "prepare",
-            "Rebuild contexts, trials, the 235-target ablation selection, and all required 4/8 fps canonical frames.",
-            _prepare,
-        ),
-        (
-            "validate",
-            "Validate metadata, complete 4 fps main sampling, complete 8 fps ablation sampling, and nesting invariants.",
-            _validate,
-        ),
-        ("summary", "Print concise prepared-data and frame-sampling counts.", _summary),
+        ("prepare", "Rebuild contexts, trials, and all required canonical 4 fps frames.", _prepare),
+        ("validate", "Validate metadata, complete 4 fps sampling, and cumulative nesting invariants.", _validate),
+        ("summary", "Print concise prepared-data and 4 fps frame-sampling counts.", _summary),
     ):
         q = sp.add_parser(name, help=help_text)
         q.add_argument("--config", default="configs/tce.yaml")
