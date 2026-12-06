@@ -34,10 +34,15 @@ def generate_report(config: Mapping[str, Any]) -> Path:
         for r in [x for x in cond if x["model"] == model]:
             lines.append(f"| {r['condition']} | {r['accuracy']} | [{r['ci_lower']}, {r['ci_upper']}] | {r['valid']} / {r['n']} |")
         lines.append("")
-        lines.append("| Planned contrast | Delta | 95% CI | Exact McNemar p | Holm p |")
-        lines.append("|---|---:|---:|---:|---:|")
+        lines.append("| Planned contrast | Delta | 95% CI | Gain | Loss | Exact McNemar p | Holm p |")
+        lines.append("|---|---:|---:|---:|---:|---:|---:|")
         for r in [x for x in pair if x["model"] == model]:
-            lines.append(f"| {r['comparison']} | {r['delta_accuracy']} | [{r['ci_lower']}, {r['ci_upper']}] | {r['p_value']} | {r['holm_p_value']} |")
+            lines.append(
+                f"| {r['comparison']} | {r['delta_accuracy']} | "
+                f"[{r['ci_lower']}, {r['ci_upper']}] | "
+                f"{r['gain']} | {r['loss']} | "
+                f"{r['p_value']} | {r['holm_p_value']} |"
+            )
         lines.append("")
     lines += [
         "## Interpretation boundary",

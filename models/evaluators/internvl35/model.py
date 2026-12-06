@@ -1,5 +1,6 @@
 """InternVL3.5-8B adapter using one 448x448 normalized patch per canonical frame."""
 from __future__ import annotations
+import logging
 from time import perf_counter
 from typing import Any, Sequence
 import numpy as np
@@ -10,6 +11,21 @@ from models.evaluators.base import VLMEvaluator, reset_peak_vram
 _MEAN = np.asarray([0.485, 0.456, 0.406], dtype=np.float32).reshape(3, 1, 1)
 _STD = np.asarray([0.229, 0.224, 0.225], dtype=np.float32).reshape(3, 1, 1)
 
+_BNB_CAST_NOTICE = (
+    "MatMul8bitLt: inputs will be cast from torch.bfloat16 to float16 during quantization"
+)
+
+
+class _SuppressKnownBNBCastNotice(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        return record.getMessage() != _BNB_CAST_NOTICE
+
+
+def _suppress_known_bnb_cast_notice() -> None:
+    logger = logging.getLogger("bitsandbytes.autograd._functions")
+    if not any(isinstance(item, _SuppressKnownBNBCastNotice) for item in logger.filters):
+        logger.addFilter(_SuppressKnownBNBCastNotice())
+
 
 class InternVL35Evaluator(VLMEvaluator):
     evaluator_name = "internvl35"
@@ -18,6 +34,7 @@ class InternVL35Evaluator(VLMEvaluator):
         if self.loaded: return
         if str(self.model_config.get("quantization", "bnb_8bit")).lower() != "bnb_8bit":
             raise TCEError("InternVL3.5-8B must use BitsAndBytes 8-bit weight loading")
+        _suppress_known_bnb_cast_notice()
         try:
             import torch
             from transformers import AutoModel, AutoTokenizer, BitsAndBytesConfig
@@ -59,6 +76,10 @@ class InternVL35Evaluator(VLMEvaluator):
         question = frame_prefix + prompt
         preprocess_time = perf_counter() - pre_start
         kwargs = self.generation_kwargs()
+        if self.tokenizer.eos_token_id is None:
+            raise TCEError("InternVL3.5 tokenizer has no EOS token ID")
+        kwargs["pad_token_id"] = int(self.tokenizer.eos_token_id)
+
         def _generate():
             with torch.inference_mode():
                 return self.model.chat(

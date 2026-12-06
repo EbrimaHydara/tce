@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
+import sys
 from typing import Any, Mapping, Sequence
 
 from data.processes.common import CONDITIONS, TCEError, configured_path, format_float, write_csv_atomic
@@ -20,6 +21,44 @@ RAW_FIELDS = (
     "peak_vram_mb", "completed_at",
 )
 
+
+class _ProgressDisplay:
+    BAR_WIDTH = 32
+
+    def __init__(self, total: int) -> None:
+        self.total = max(1, total)
+        self.dynamic = sys.stdout.isatty()
+        self.drawn = False
+        self.last_logged_percent = -1
+
+    def update(self, *, index: int) -> None:
+        percent = 100.0 * index / self.total
+        filled = min(
+            self.BAR_WIDTH,
+            int(self.BAR_WIDTH * index / self.total),
+        )
+        bar = "█" * filled + "░" * (self.BAR_WIDTH - filled)
+        line = f"  [{bar}]  {index:,}/{self.total:,}  {percent:5.1f}%"
+
+        if self.dynamic:
+            sys.stdout.write("\r\x1b[2K" + line)
+            sys.stdout.flush()
+            self.drawn = True
+            return
+
+        whole_percent = int(percent)
+        if (
+            index == 1
+            or index == self.total
+            or whole_percent > self.last_logged_percent
+        ):
+            print(line)
+            self.last_logged_percent = whole_percent
+
+    def finish(self) -> None:
+        if self.dynamic and self.drawn:
+            print()
+            self.drawn = False
 
 def _results_root(config: Mapping[str, Any]) -> Path:
     path = configured_path(config, "results_root", "experiments/results")
@@ -102,12 +141,14 @@ def run_trials(
     evaluator = get_evaluator(model_name, config=config)
     evaluator.load()
     completed = skipped = 0
+    progress = _ProgressDisplay(len(trials))
     try:
         for index, trial in enumerate(trials, start=1):
             key = (model_name, trial["trial_id"])
             prior = by_key.get(key)
             if prior and str(prior.get("runtime_success", "")).lower() == "true" and not force:
                 skipped += 1
+                progress.update(index=index)
                 continue
             base = {
                 "model": model_name, "model_id": evaluator.model_id, "model_revision": evaluator.revision,
@@ -142,13 +183,9 @@ def run_trials(
             by_key[key] = row
             _persist(config, list(by_key.values()))
             completed += 1
-            print(
-                f"{model_name} {index}/{len(trials)} {trial['target_id']} {trial['condition']} "
-                f"{SAMPLING_FPS}fps frames={len(frames)} choice={row['parsed_choice'] or 'INVALID'} "
-                f"runtime=PASS preprocess=PASS generation=PASS inference_sec={row['inference_time_sec']} "
-                f"vram_mb={row['peak_vram_mb'] or 'n/a'}"
-            )
+            progress.update(index=index)
     finally:
+        progress.finish()
         evaluator.unload()
     return {"selected": len(trials), "completed": completed, "skipped": skipped}
 

@@ -49,8 +49,17 @@ class Qwen3Evaluator(VLMEvaluator):
         import torch
         total_start = perf_counter(); reset_peak_vram(); pre_start = perf_counter()
         pil_frames = self._pil_frames(frames)
+
+        # Qwen3-VL uses temporal patches of two frames. Preserve every canonical
+        # TCE frame and, only when required, duplicate the final frame as
+        # processor-level padding so an odd canonical count becomes even.
+        processor_frames = list(pil_frames)
+        if len(processor_frames) % 2:
+            processor_frames.append(processor_frames[-1].copy())
+
         messages = [{"role": "user", "content": [
-            {"type": "video", "video": pil_frames, "fps": float(sampling_fps),
+            {"type": "video", "video": processor_frames,
+             "sample_fps": float(sampling_fps), "raw_fps": float(sampling_fps),
              "min_pixels": int(self.model_config.get("min_pixels", 65536)),
              "max_pixels": int(self.model_config.get("max_pixels", 131072))},
             {"type": "text", "text": prompt},
@@ -65,15 +74,30 @@ class Qwen3Evaluator(VLMEvaluator):
             pairs = list(video_inputs)
             if len(pairs) != 1: raise TCEError(f"Expected one Qwen video input, got {len(pairs)}")
             videos, metadata = zip(*pairs); video_inputs = list(videos); video_metadata = list(metadata)
+
+            expected_processor_frames = len(processor_frames)
             observed = int(round(float(video_metadata[0].get("total_num_frames", 0))))
-            if observed and observed != len(frames):
-                raise TCEError(f"Qwen preprocessing changed frame count: canonical={len(frames)} observed={observed}")
+            if observed and observed != expected_processor_frames:
+                raise TCEError(
+                    "Qwen preprocessing changed frame count beyond required temporal padding: "
+                    f"canonical={len(frames)} expected={expected_processor_frames} observed={observed}"
+                )
+
+            metadata_fps = float(video_metadata[0].get("fps", 0.0))
+            if abs(metadata_fps - float(sampling_fps)) > 1e-9:
+                raise TCEError(
+                    f"Qwen video metadata FPS changed: expected={sampling_fps} observed={metadata_fps}"
+                )
+
             try:
                 tensor_frames = int(video_inputs[0].shape[0])
             except Exception:
                 tensor_frames = len(video_inputs[0]) if hasattr(video_inputs[0], "__len__") else 0
-            if tensor_frames and tensor_frames != len(frames):
-                raise TCEError(f"Qwen vision input changed frame count: canonical={len(frames)} observed={tensor_frames}")
+            if tensor_frames and tensor_frames != expected_processor_frames:
+                raise TCEError(
+                    "Qwen vision input changed frame count beyond required temporal padding: "
+                    f"canonical={len(frames)} expected={expected_processor_frames} observed={tensor_frames}"
+                )
         inputs = self.processor(
             text=[rendered], images=image_inputs, videos=video_inputs, video_metadata=video_metadata,
             padding=True, return_tensors="pt", do_resize=False, **video_kwargs,
