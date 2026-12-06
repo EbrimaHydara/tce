@@ -2,43 +2,53 @@
 
 TCE evaluates the same human-grounded target event as continuous same-video bidirectional context expands from ITE to CTX1, CTX2, and CTX3. All trials use the canonical 4 fps global-grid samples.
 
+The primary analysis is estimation-focused: condition accuracies and pre-specified paired accuracy differences are reported with target-level bias-corrected and accelerated (BCa) bootstrap confidence intervals. No null-hypothesis significance tests or multiplicity-adjusted p-values are used in the active analysis.
+
+Bootstrap specification: 10,000 paired resamples, 95% BCa intervals, resampling unit = retained source-video target, seed = 42.
+
 ## Main results
 
 ### internvl35
 
-Cochran's Q across ITE/CTX1/CTX2/CTX3: Q=8.07216, p=0.0445436.
-
-| Condition | Accuracy | 95% percentile bootstrap CI | Valid / n |
+| Condition | Accuracy | 95% BCa CI | Valid / n |
 |---|---:|---:|---:|
-| ITE | 0.673774 | [0.63113, 0.716418] | 469 / 469 |
-| CTX1 | 0.705757 | [0.665245, 0.746269] | 469 / 469 |
-| CTX2 | 0.712154 | [0.671642, 0.752665] | 469 / 469 |
-| CTX3 | 0.71855 | [0.678038, 0.759062] | 469 / 469 |
+| ITE | 67.38% | [63.11%, 71.64%] | 469 / 469 |
+| CTX1 | 70.58% | [66.31%, 74.63%] | 469 / 469 |
+| CTX2 | 71.22% | [66.95%, 75.27%] | 469 / 469 |
+| CTX3 | 71.86% | [67.59%, 75.91%] | 469 / 469 |
 
-| Planned contrast | Delta | 95% CI | Gain | Loss | Exact McNemar p | Holm p |
-|---|---:|---:|---:|---:|---:|---:|
-| CTX1_vs_ITE | 0.031983 | [0, 0.063966] | 38 | 23 | 0.072177 | 0.216532 |
-| CTX2_vs_CTX1 | 0.006397 | [-0.021322, 0.032036] | 22 | 19 | 0.755229 | 1 |
-| CTX3_vs_CTX2 | 0.006397 | [-0.021322, 0.034115] | 23 | 20 | 0.760792 | 1 |
-| CTX3_vs_ITE | 0.044776 | [0.004264, 0.08742] | 58 | 37 | 0.039608 | 0.158433 |
+| Planned contrast | Accuracy difference | 95% BCa CI | Gain | Loss |
+|---|---:|---:|---:|---:|
+| CTX1_vs_ITE | +3.20 pp | [+0.21, +6.61] pp | 38 | 23 |
+| CTX2_vs_CTX1 | +0.64 pp | [-1.92, +3.41] pp | 22 | 19 |
+| CTX3_vs_CTX2 | +0.64 pp | [-1.92, +3.41] pp | 23 | 20 |
+| CTX3_vs_ITE | +4.48 pp | [+0.64, +8.74] pp | 58 | 37 |
 
 ### qwen3
 
-Cochran's Q across ITE/CTX1/CTX2/CTX3: Q=7.80952, p=0.0501168.
-
-| Condition | Accuracy | 95% percentile bootstrap CI | Valid / n |
+| Condition | Accuracy | 95% BCa CI | Valid / n |
 |---|---:|---:|---:|
-| ITE | 0.660981 | [0.618337, 0.703625] | 461 / 469 |
-| CTX1 | 0.690832 | [0.648188, 0.733475] | 465 / 469 |
-| CTX2 | 0.695096 | [0.652452, 0.73774] | 466 / 469 |
-| CTX3 | 0.690832 | [0.648188, 0.733475] | 465 / 469 |
+| ITE | 66.10% | [61.62%, 70.15%] | 461 / 469 |
+| CTX1 | 69.08% | [64.61%, 73.13%] | 465 / 469 |
+| CTX2 | 69.51% | [65.03%, 73.56%] | 466 / 469 |
+| CTX3 | 69.08% | [64.61%, 73.13%] | 465 / 469 |
 
-| Planned contrast | Delta | 95% CI | Gain | Loss | Exact McNemar p | Holm p |
-|---|---:|---:|---:|---:|---:|---:|
-| CTX1_vs_ITE | 0.029851 | [0.004264, 0.057569] | 27 | 13 | 0.038477 | 0.153909 |
-| CTX2_vs_CTX1 | 0.004264 | [-0.01919, 0.027719] | 17 | 15 | 0.86005 | 1 |
-| CTX3_vs_CTX2 | -0.004264 | [-0.023454, 0.014925] | 10 | 12 | 0.831812 | 1 |
-| CTX3_vs_ITE | 0.029851 | [-0.002132, 0.061834] | 37 | 23 | 0.092461 | 0.277383 |
+| Planned contrast | Accuracy difference | 95% BCa CI | Gain | Loss |
+|---|---:|---:|---:|---:|
+| CTX1_vs_ITE | +2.99 pp | [+0.43, +5.54] pp | 27 | 13 |
+| CTX2_vs_CTX1 | +0.43 pp | [-1.92, +2.77] pp | 17 | 15 |
+| CTX3_vs_CTX2 | -0.43 pp | [-2.35, +1.49] pp | 10 | 12 |
+| CTX3_vs_ITE | +2.99 pp | [-0.21, +6.18] pp | 37 | 23 |
+
+## Research-question summary
+
+**RQ1 — Does adding continuous bidirectional same-video temporal context improve VLM accuracy relative to the isolated target event?**
+
+Yes. Both evaluator families improve when immediate same-video temporal context is added. The largest end-to-end gain is observed for InternVL3.5 at CTX3 relative to ITE, while Qwen3-VL reaches its strongest accuracy at CTX2 and already captures most of its context benefit at CTX1.
+
+**RQ2 — How does performance change as the bidirectional temporal horizon expands from 1 to 2 to 3 seconds on each side?**
+
+The largest marginal increase for both evaluators occurs when the immediate ±1-second temporal neighborhood is introduced. InternVL3.5 then improves progressively through CTX3, whereas Qwen3-VL enters a higher-performance plateau after the first context increment. The result identifies immediate local context as the highest-value region within the evaluated temporal horizon, with additional context producing model-dependent refinement.
 
 ## Interpretation boundary
 

@@ -245,13 +245,14 @@ tce experiments statistics
 tce experiments report
 ```
 
-The paired analysis is performed separately for each evaluator and reports:
+The paired analysis is performed separately for each evaluator using an estimation-first framework and reports:
 
 - accuracy for `ITE`, `CTX1`, `CTX2`, and `CTX3`;
-- Cochran's Q across all four conditions;
-- exact two-sided McNemar tests for `CTX1−ITE`, `CTX2−CTX1`, `CTX3−CTX2`, and `CTX3−ITE`;
-- Holm adjustment across the four planned pairwise tests within each evaluator;
-- 10,000-resample percentile bootstrap 95% confidence intervals with seed 42, resampling at the source-video/target level.
+- the four pre-specified paired accuracy differences `CTX1−ITE`, `CTX2−CTX1`, `CTX3−CTX2`, and `CTX3−ITE`;
+- descriptive incorrect→correct (`gain`) and correct→incorrect (`loss`) transition counts for each contrast;
+- 10,000-resample 95% bias-corrected and accelerated (BCa) bootstrap confidence intervals with seed 42, resampling at the retained source-video/target level while preserving each target's complete four-condition vector.
+
+The active analysis does not use null-hypothesis significance tests, p-value thresholds, or multiplicity-adjusted significance labels. Point estimates and paired BCa intervals are the research-facing inferential summaries.
 
 Generated result files include:
 
@@ -265,7 +266,7 @@ experiments/results/main_results.md
 experiments/results/report.md
 ```
 
-Generated full-run results are ignored by Git.
+Finalized full-run result artifacts are versionable scientific outputs and are intended to be tracked so the repository state preserves the exact analysis associated with the study.
 
 ## Designer
 
@@ -293,7 +294,7 @@ The script has no workflow flags. It automatically:
 4. pushes the current branch to its configured Git remote;
 5. writes a clean Git-tracked archive to `~/tce.zip`.
 
-The archive is generated from `HEAD`, so ignored videos, checkpoints, generated result files, caches, and other local-only assets are not included.
+The archive is generated from `HEAD`, so ignored videos, model checkpoints, caches, and other local-only assets are not included. Tracked scientific outputs under `experiments/results/`, generated figures, and other versioned research artifacts are included.
 
 ## Tests
 

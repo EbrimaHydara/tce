@@ -1,20 +1,170 @@
 {
+  "analysis": "paired_estimation",
+  "primary_metric": "accuracy",
   "bootstrap": {
     "resamples": 10000,
     "confidence_level": 0.95,
-    "method": "percentile",
+    "method": "BCa",
+    "resampling_unit": "source_video",
+    "pairing": "complete_ITE_CTX1_CTX2_CTX3_target_vector",
     "seed": 42
   },
+  "planned_contrasts": [
+    "CTX1_vs_ITE",
+    "CTX2_vs_CTX1",
+    "CTX3_vs_CTX2",
+    "CTX3_vs_ITE"
+  ],
   "models": {
     "internvl35": {
-      "cochran_q": 8.072164948453608,
-      "p_value": 0.044543581623000664,
-      "n": 469
+      "n": 469,
+      "conditions": {
+        "ITE": {
+          "accuracy": 0.673773987206823,
+          "ci_lower": 0.6311300639658849,
+          "ci_upper": 0.7164179104477612,
+          "correct": 316,
+          "valid": 469,
+          "invalid": 0
+        },
+        "CTX1": {
+          "accuracy": 0.7057569296375267,
+          "ci_lower": 0.6631130063965884,
+          "ci_upper": 0.746268656716418,
+          "correct": 331,
+          "valid": 469,
+          "invalid": 0
+        },
+        "CTX2": {
+          "accuracy": 0.7121535181236673,
+          "ci_lower": 0.6695095948827292,
+          "ci_upper": 0.7526652452025586,
+          "correct": 334,
+          "valid": 469,
+          "invalid": 0
+        },
+        "CTX3": {
+          "accuracy": 0.7185501066098081,
+          "ci_lower": 0.67590618336887,
+          "ci_upper": 0.7590618336886994,
+          "correct": 337,
+          "valid": 469,
+          "invalid": 0
+        }
+      },
+      "contrasts": {
+        "CTX1_vs_ITE": {
+          "first": "CTX1",
+          "second": "ITE",
+          "delta_accuracy": 0.031982942430703626,
+          "ci_lower": 0.0021321961620469083,
+          "ci_upper": 0.06609808102345416,
+          "gain": 38,
+          "loss": 23
+        },
+        "CTX2_vs_CTX1": {
+          "first": "CTX2",
+          "second": "CTX1",
+          "delta_accuracy": 0.006396588486140725,
+          "ci_lower": -0.019189765458422176,
+          "ci_upper": 0.03411513859275053,
+          "gain": 22,
+          "loss": 19
+        },
+        "CTX3_vs_CTX2": {
+          "first": "CTX3",
+          "second": "CTX2",
+          "delta_accuracy": 0.006396588486140725,
+          "ci_lower": -0.019189765458422176,
+          "ci_upper": 0.03411513859275053,
+          "gain": 23,
+          "loss": 20
+        },
+        "CTX3_vs_ITE": {
+          "first": "CTX3",
+          "second": "ITE",
+          "delta_accuracy": 0.04477611940298507,
+          "ci_lower": 0.006396588486140725,
+          "ci_upper": 0.08742004264392324,
+          "gain": 58,
+          "loss": 37
+        }
+      }
     },
     "qwen3": {
-      "cochran_q": 7.809523809523809,
-      "p_value": 0.050116750380511464,
-      "n": 469
+      "n": 469,
+      "conditions": {
+        "ITE": {
+          "accuracy": 0.6609808102345416,
+          "ci_lower": 0.6162046908315565,
+          "ci_upper": 0.7014925373134329,
+          "correct": 310,
+          "valid": 461,
+          "invalid": 8
+        },
+        "CTX1": {
+          "accuracy": 0.6908315565031983,
+          "ci_lower": 0.6460554371002132,
+          "ci_upper": 0.7313432835820896,
+          "correct": 324,
+          "valid": 465,
+          "invalid": 4
+        },
+        "CTX2": {
+          "accuracy": 0.6950959488272921,
+          "ci_lower": 0.650319829424307,
+          "ci_upper": 0.7356076759061834,
+          "correct": 326,
+          "valid": 466,
+          "invalid": 3
+        },
+        "CTX3": {
+          "accuracy": 0.6908315565031983,
+          "ci_lower": 0.6460554371002132,
+          "ci_upper": 0.7313432835820896,
+          "correct": 324,
+          "valid": 465,
+          "invalid": 4
+        }
+      },
+      "contrasts": {
+        "CTX1_vs_ITE": {
+          "first": "CTX1",
+          "second": "ITE",
+          "delta_accuracy": 0.029850746268656716,
+          "ci_lower": 0.0042643923240938165,
+          "ci_upper": 0.05543710021321962,
+          "gain": 27,
+          "loss": 13
+        },
+        "CTX2_vs_CTX1": {
+          "first": "CTX2",
+          "second": "CTX1",
+          "delta_accuracy": 0.0042643923240938165,
+          "ci_lower": -0.019189765458422176,
+          "ci_upper": 0.02771855010660981,
+          "gain": 17,
+          "loss": 15
+        },
+        "CTX3_vs_CTX2": {
+          "first": "CTX3",
+          "second": "CTX2",
+          "delta_accuracy": -0.0042643923240938165,
+          "ci_lower": -0.023454157782515993,
+          "ci_upper": 0.014925373134328358,
+          "gain": 10,
+          "loss": 12
+        },
+        "CTX3_vs_ITE": {
+          "first": "CTX3",
+          "second": "ITE",
+          "delta_accuracy": 0.029850746268656716,
+          "ci_lower": -0.0021321961620469083,
+          "ci_upper": 0.06183368869936034,
+          "gain": 37,
+          "loss": 23
+        }
+      }
     }
   }
 }

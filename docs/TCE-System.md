@@ -511,19 +511,20 @@ Public command:
 tce experiments statistics
 ```
 
-Analysis is separate for each evaluator.
+Analysis is separate for each evaluator and uses an estimation-first paired framework.
 
-## 21.1 Omnibus
+## 21.1 Primary estimands
 
-Cochran's Q across:
+Report condition accuracy for:
 
 ```text
-ITE, CTX1, CTX2, CTX3
+ITE
+CTX1
+CTX2
+CTX3
 ```
 
-## 21.2 Planned pairwise comparisons
-
-Exact two-sided McNemar tests:
+and the four pre-specified paired accuracy differences:
 
 ```text
 CTX1_vs_ITE
@@ -532,30 +533,57 @@ CTX3_vs_CTX2
 CTX3_vs_ITE
 ```
 
-Holm correction applies across these four p-values within each evaluator.
+Each contrast also retains descriptive `gain` and `loss` counts for incorrect→correct and correct→incorrect target transitions. No null-hypothesis significance test, p-value, multiplicity correction, or binary significance field belongs to the active analysis outputs.
 
-## 21.3 Bootstrap intervals
+## 21.2 BCa bootstrap intervals
 
 Use:
 
 ```text
 resamples: 10,000
 confidence: 0.95
-method: percentile
+method: BCa
 unit: retained source-video target
+pairing: preserve complete ITE/CTX1/CTX2/CTX3 vector
 seed: 42
 ```
 
-The four-condition vector for one target must remain intact within a bootstrap draw.
+The complete four-condition vector for one target must remain intact within every bootstrap draw. The same target-level resample indices are applied to all four condition columns.
+
+For each scalar statistic, BCa uses:
+
+1. the observed point estimate;
+2. the deterministic bootstrap distribution;
+3. the bias-correction term from the observed estimate's mid-rank in that distribution;
+4. the acceleration term from leave-one-target-out jackknife estimates; and
+5. adjusted two-sided 95% bootstrap quantiles.
+
+The implementation uses NumPy plus Python's standard-library normal distribution utilities and must not add SciPy as a runtime dependency solely for BCa calculation.
+
+## 21.3 Output schema
+
+`condition_summary.csv` includes:
+
+```text
+model,sampling_fps,scope,condition,n,correct,valid,invalid,accuracy,ci_lower,ci_upper,ci_method
+```
+
+`pairwise_summary.csv` includes:
+
+```text
+model,sampling_fps,scope,comparison,first,second,n,delta_accuracy,ci_lower,ci_upper,ci_method,gain,loss
+```
+
+`statistics.json` records the estimation framework, bootstrap provenance, planned contrasts, and per-model condition/contrast estimates.
 
 # 22. Reporting
 
 `tce experiments report` generates:
 
-- a compact main-results Markdown table;
-- a research-facing report with condition accuracies, confidence intervals, Cochran's Q, and planned paired contrasts.
+- a compact main-results Markdown table with condition accuracies and paired effect estimates;
+- a research-facing report with 95% BCa intervals, gain/loss transitions, and explicit RQ1/RQ2 summaries.
 
-Reporting must use only the active ITE/CTX1/CTX2/CTX3 terminology.
+Reporting must use only the active ITE/CTX1/CTX2/CTX3 terminology and must not add p-value or binary-significance language.
 
 # 23. CLI Design
 

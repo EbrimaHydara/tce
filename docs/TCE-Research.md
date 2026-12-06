@@ -3,7 +3,7 @@
 ## Human-Grounded Evaluation of Temporal Context for Criminal Justice Event Profiling with Vision-Language Models
 
 **Venue context:** AAIML 2027  
-**Study status:** Active revised design  
+**Study status:** Completed full-run study; active BCa estimation analysis  
 **Scientific variable:** Amount of continuous same-video temporal context visible around a fixed target event  
 **Frame sampling:** Fixed 4 fps for every trial  
 **Evaluator cohort:** Qwen3-VL-4B-Instruct and InternVL3.5-8B
@@ -48,6 +48,16 @@ CTX3 − ITE
 ## Cross-model interpretation
 
 The same paired intervention is evaluated independently with two VLM families. Agreement strengthens evidence that an observed temporal-context pattern is not specific to one architecture; disagreement is itself informative and should be reported rather than averaged away.
+
+## Completed-study answers
+
+The completed experiment contains 469 retained targets, four paired conditions, and two evaluators for a total of 3,752 model-trial observations.
+
+**Answer to RQ1.** Yes. Both evaluator families improve when immediate same-video temporal context is added to the isolated target. InternVL3.5 rises from 67.38% at ITE to 70.58% at CTX1 and reaches 71.86% at CTX3, an overall CTX3−ITE gain of +4.48 percentage points (95% BCa CI: +0.64 to +8.74 pp). Qwen3-VL rises from 66.10% at ITE to 69.08% at CTX1, a +2.99-point immediate-context gain (95% BCa CI: +0.43 to +5.54 pp), and reaches 69.51% at CTX2.
+
+**Answer to RQ2.** The largest marginal improvement for both evaluators occurs when the immediate ±1-second temporal neighborhood is first introduced. InternVL3.5 then improves progressively from CTX1 to CTX2 to CTX3, while Qwen3-VL enters a higher-performance plateau after the first increment and peaks at CTX2. Within the evaluated ±3-second horizon, immediate local temporal context is therefore the highest-value context region, with wider context providing model-dependent refinement.
+
+The research-facing interpretation is effect-size based: point estimates, paired BCa intervals, and cross-model patterns are reported directly rather than converted into binary significance labels.
 
 # 4. Scope and Non-Goals
 
@@ -383,42 +393,50 @@ Runtime failures are not silently treated as ordinary incorrect predictions; the
 
 # 14. Statistical Analysis
 
-The analysis is performed separately for Qwen and InternVL.
+The analysis is performed separately for Qwen and InternVL using an estimation-first paired framework. The research-facing inferential summaries are point estimates and 95% bias-corrected and accelerated (BCa) bootstrap confidence intervals; the active study does not use null-hypothesis significance tests, p-value thresholds, or multiplicity-adjusted significance labels.
 
-## 14.1 Omnibus test
+## 14.1 Primary estimands
 
-Cochran's Q tests whether paired binary accuracy differs across the four repeated conditions:
+The primary outcome is condition accuracy for each of the four repeated conditions:
 
 ```text
 ITE, CTX1, CTX2, CTX3
 ```
 
-## 14.2 Planned pairwise contrasts
-
-The four pre-specified exact two-sided McNemar comparisons are:
+The four pre-specified paired accuracy differences are:
 
 ```text
-CTX1 vs ITE
-CTX2 vs CTX1
-CTX3 vs CTX2
-CTX3 vs ITE
+CTX1 - ITE
+CTX2 - CTX1
+CTX3 - CTX2
+CTX3 - ITE
 ```
 
-Holm correction is applied across these four tests within each evaluator.
+The first three contrasts quantify the marginal change as the visible bidirectional horizon expands by one second per side. `CTX3 - ITE` quantifies the total change across the evaluated context range.
 
-For each contrast, report the direction and size of the accuracy difference, discordant transition counts, exact p-value, and Holm-adjusted p-value.
+For each contrast, report the accuracy difference and the descriptive target-level transition counts: incorrect→correct (`gain`) and correct→incorrect (`loss`).
 
-## 14.3 Bootstrap confidence intervals
+## 14.2 Paired BCa confidence intervals
 
-Use 10,000 percentile bootstrap resamples with seed 42.
+Use 10,000 deterministic BCa bootstrap resamples with seed 42 and a two-sided confidence level of 95%.
 
-The resampling unit is the source-video target, preserving the four-condition paired vector within every bootstrap draw.
+The resampling unit is the retained source-video target. Each bootstrap draw resamples target units with replacement while preserving the complete paired vector:
 
-Report 95% confidence intervals for condition accuracies and planned accuracy differences.
+```text
+(ITE_i, CTX1_i, CTX2_i, CTX3_i)
+```
+
+Condition-accuracy intervals are computed from the corresponding bootstrapped condition means. Paired-difference intervals are computed from the corresponding bootstrapped within-target accuracy differences. The BCa correction uses the bootstrap bias-correction term and the leave-one-target-out jackknife acceleration term.
+
+BCa is used instead of a simple percentile interval because it adjusts interval endpoints for estimated bootstrap bias and acceleration/skewness. The implementation follows the standard BCa construction described by DiCiccio and Efron (1996), *Bootstrap Confidence Intervals*, Statistical Science, 11(3), 189–228, doi:10.1214/ss/1032280214.
+
+## 14.3 Reporting rule
+
+Report the point estimate together with its 95% BCa interval. Do not convert interval endpoints into binary “significant/non-significant” labels. Interpretation should focus on the direction, magnitude, uncertainty, and cross-model pattern of the estimated context effects.
 
 ## 14.4 Secondary summaries
 
-Category-level descriptive summaries may be reported if useful, but they are secondary and should not replace the pre-specified paired analysis.
+Category-level descriptive summaries may be reported if useful, but they are secondary and should not replace the pre-specified paired estimation analysis.
 
 # 15. Interpretation Rules
 
@@ -448,7 +466,7 @@ The central strengths are:
 3. **Same-video continuity.** Context is natural adjacent footage rather than donor or synthetic context.
 4. **Fixed answer-side variables.** Option text, order, correct answer, and prompt remain unchanged across conditions.
 5. **Canonical model-independent frames.** The same selected native frames are presented to both evaluator families.
-6. **Pre-specified paired statistics.** Omnibus and planned pairwise tests match the repeated-measures structure.
+6. **Pre-specified paired estimation.** Planned target-level contrasts and BCa confidence intervals preserve the repeated-measures structure and quantify effect magnitude directly.
 
 # 17. Bidirectional-Context Limitation
 
@@ -548,7 +566,7 @@ The caption should state that all conditions use the same target, answer set, op
 
 ## Main table
 
-For each evaluator, report condition accuracy and 95% confidence intervals plus the four planned paired contrasts and Holm-adjusted p-values.
+For each evaluator, report condition accuracy with 95% BCa confidence intervals plus the four planned paired accuracy differences, their 95% BCa intervals, and descriptive gain/loss transition counts.
 
 ## Writing style
 

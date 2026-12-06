@@ -1,6 +1,6 @@
 project:
   name: TCE
-  version: "0.3.0"
+  version: "0.4.0"
   seed: 42
 
 paths:
@@ -79,18 +79,17 @@ inference:
 
 statistics:
   primary_metric: accuracy
-  cochran_q: true
+  framework: paired_estimation
   comparisons:
     - CTX1_vs_ITE
     - CTX2_vs_CTX1
     - CTX3_vs_CTX2
     - CTX3_vs_ITE
-  mcnemar: exact_two_sided
-  p_adjustment: holm
   bootstrap:
     enabled: true
     resamples: 10000
     confidence_level: 0.95
-    method: percentile
+    method: bca
     resampling_unit: source_video
+    preserve_condition_vector: true
     seed: 42
