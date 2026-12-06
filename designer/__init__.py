@@ -1,1 +1,1 @@
-"""Reproducible TCE diagram generation."""
+"""Deterministic TCE research figures."""

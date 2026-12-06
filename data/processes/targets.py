@@ -1,345 +1,113 @@
-"""Target-event candidate enumeration, deterministic selection, review, and clips."""
-
+"""Human-approved target validation and deterministic ablation selection."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+import random
+from collections import defaultdict
 from pathlib import Path
 from typing import Any, Mapping
 
-from .dataset import (
-    DatasetError,
-    atomic_write_csv,
-    configured_path,
-    dataset_version,
-    extract_clip,
-    format_float,
-    load_annotations,
-    load_config,
-    parse_bool,
-    read_csv_rows,
-    repo_relative,
-    resolve_repo_path,
-    serialize_bool,
-    stable_id,
-)
+from .common import TCEError, format_float, load_config, metadata_root, parse_bool, project_seed, read_csv_rows, write_csv_atomic
+from .sources import source_index
 
 TARGET_FIELDS = (
-    "target_id",
-    "source_id",
-    "annotation_index",
-    "start_sec",
-    "end_sec",
-    "duration_sec",
-    "annotation",
-    "target_clip_path",
-    "selection_rule",
-    "selected",
-    "selection_seed",
-    "crime_event_confirmed",
-    "validation_status",
-    "exclusion_reason",
+    "target_id", "source_id", "crime_category", "annotation_index", "start_sec", "end_sec",
+    "duration_sec", "annotation", "human_validated",
 )
-SELECTION_RULE = "earliest_eligible_annotation_v1"
-VALIDATION_STATUSES = {"pending", "approved", "rejected"}
+ABLATION_FIELDS = ("target_id", "source_id", "crime_category", "category_rank", "category_allocation", "seed")
 
 
-@dataclass(frozen=True, slots=True)
-class TargetBuildResult:
-    candidate_rows: int
-    selected_rows: int
-    approved_selected_rows: int
-    changed: bool
-    clips_extracted: int
-    output_path: str
-
-
-def _paths(config: Mapping[str, Any]) -> tuple[Path, Path, Path]:
-    metadata_root = configured_path(config, "metadata_root", "data/metadata")
-    clips_root = configured_path(config, "clips_root", "data/clips")
-    dataset_root = configured_path(config, "dataset_root", "data/dataset/uca")
-    return metadata_root, clips_root, dataset_root
-
-
-def _eligible_sources(config: Mapping[str, Any]) -> dict[str, dict[str, str]]:
-    metadata_root, _, _ = _paths(config)
-    rows = read_csv_rows(metadata_root / "sources.csv")
-    if not rows:
-        raise DatasetError("sources.csv is empty; run the dataset/source stage first")
-    return {row["uca_video_id"]: row for row in rows if parse_bool(row.get("eligible"))}
-
-
-def _existing_target_map(path: Path) -> dict[str, dict[str, str]]:
-    rows = read_csv_rows(path, TARGET_FIELDS)
-    return {row["target_id"]: row for row in rows}
-
-
-def find_candidates(*, config_path: str | Path = "configs/tce.yaml") -> list[dict[str, str]]:
-    """Enumerate every UCA event from eligible anomalous sources with rule outcomes.
-
-    All events are retained in ``targets.csv`` for auditability.  Events that
-    fail duration/context-margin rules receive an exclusion reason and can
-    never be selected unless the scientific configuration changes.
-    """
-
-    config = load_config(config_path)
-    metadata_root, _, dataset_root = _paths(config)
-    sources = _eligible_sources(config)
-    events = load_annotations(dataset_root, anomalous_only=True, strict=True)
-
-    target_cfg = config.get("target", {}) if isinstance(config.get("target", {}), Mapping) else {}
-    context_cfg = config.get("context", {}) if isinstance(config.get("context", {}), Mapping) else {}
-    min_duration = float(target_cfg.get("min_duration_sec", 1.5))
-    max_duration = float(target_cfg.get("max_duration_sec", 4.0))
-    require_before = bool(target_cfg.get("require_context_before", True))
-    require_after = bool(target_cfg.get("require_context_after", True))
-    before_sec = float(context_cfg.get("before_sec", 3.0))
-    after_sec = float(context_cfg.get("after_sec", 3.0))
-
-    rows: list[dict[str, str]] = []
-    for event in events:
-        source = sources.get(event.video_id)
-        if source is None:
-            continue
-        source_duration = float(source["duration_sec"])
-        reasons: list[str] = []
-        if event.duration_sec < min_duration:
-            reasons.append("duration_below_min")
-        if event.duration_sec > max_duration:
-            reasons.append("duration_above_max")
-        if require_before and event.start_sec + 1e-9 < before_sec:
-            reasons.append("insufficient_before_context")
-        if event.end_sec > source_duration + 1e-6:
-            reasons.append("annotation_exceeds_video_duration")
-        elif require_after and event.end_sec + after_sec > source_duration + 1e-6:
-            reasons.append("insufficient_after_context")
-
-        target_id = stable_id(
-            "tgt",
-            source["source_id"],
-            event.annotation_index,
-            format_float(event.start_sec),
-            format_float(event.end_sec),
-        )
-        rows.append(
-            {
-                "target_id": target_id,
-                "source_id": source["source_id"],
-                "annotation_index": str(event.annotation_index),
-                "start_sec": format_float(event.start_sec),
-                "end_sec": format_float(event.end_sec),
-                "duration_sec": format_float(event.duration_sec),
-                "annotation": event.annotation,
-                "target_clip_path": "",
-                "selection_rule": SELECTION_RULE,
-                "selected": "false",
-                "selection_seed": "",
-                "crime_event_confirmed": "",
-                "validation_status": "pending",
-                "exclusion_reason": ";".join(reasons),
-            }
-        )
-
-    rows.sort(
-        key=lambda row: (
-            row["source_id"],
-            float(row["start_sec"]),
-            int(row["annotation_index"]),
-            row["target_id"],
-        )
-    )
-    return rows
-
-
-def select_targets(
-    candidates: list[dict[str, str]],
-    *,
-    existing: Mapping[str, Mapping[str, str]] | None = None,
-) -> list[dict[str, str]]:
-    """Select at most one target per source while preserving human decisions."""
-
-    existing = existing or {}
-    by_source: dict[str, list[dict[str, str]]] = {}
-    for row in candidates:
-        previous = existing.get(row["target_id"])
-        if previous:
-            # Human fields are authoritative across deterministic reruns.
-            status = previous.get("validation_status", "pending")
-            if status in VALIDATION_STATUSES:
-                row["validation_status"] = status
-            row["crime_event_confirmed"] = previous.get("crime_event_confirmed", "")
-        by_source.setdefault(row["source_id"], []).append(row)
-
-    for source_id, rows in by_source.items():
-        valid = [row for row in rows if not row["exclusion_reason"]]
-        approved_existing = [
-            row
-            for row in valid
-            if existing.get(row["target_id"], {}).get("validation_status") == "approved"
-            and parse_bool(existing.get(row["target_id"], {}).get("crime_event_confirmed"))
-        ]
-        if len(approved_existing) > 1:
-            raise DatasetError(f"Multiple human-approved targets exist for source {source_id}")
-        if approved_existing:
-            chosen = approved_existing[0]
-        else:
-            non_rejected = [
-                row
-                for row in valid
-                if existing.get(row["target_id"], {}).get("validation_status") != "rejected"
-            ]
-            chosen = non_rejected[0] if non_rejected else None
-
-        for row in rows:
-            row["selected"] = serialize_bool(chosen is not None and row["target_id"] == chosen["target_id"])
-            if chosen is not None and row["target_id"] == chosen["target_id"]:
-                row["exclusion_reason"] = ""
-            elif not row["exclusion_reason"]:
-                previous = existing.get(row["target_id"], {})
-                if previous.get("validation_status") == "rejected":
-                    reason = previous.get("exclusion_reason", "human_rejected")
-                    row["exclusion_reason"] = reason or "human_rejected"
-                else:
-                    row["exclusion_reason"] = "not_selected_by_earliest_rule"
-    return candidates
-
-
-def extract_targets(
-    rows: list[dict[str, str]],
-    *,
-    config: Mapping[str, Any],
-    force: bool = False,
-    dry_run: bool = False,
-    verbose: bool = False,
-) -> int:
-    metadata_root, clips_root, _ = _paths(config)
-    sources = {row["source_id"]: row for row in read_csv_rows(metadata_root / "sources.csv")}
-    extracted = 0
+def load_targets(config: Mapping[str, Any]) -> list[dict[str, str]]:
+    rows = read_csv_rows(metadata_root(config) / "targets.csv", TARGET_FIELDS)
+    ids = [row["target_id"] for row in rows]
+    if len(ids) != len(set(ids)):
+        raise TCEError("targets.csv contains duplicate target_id values")
+    expected = int(config.get("data", {}).get("expected_target_count", 469))
+    if len(rows) != expected:
+        raise TCEError(f"Expected {expected} approved targets, found {len(rows)}")
+    sources = source_index(config)
+    seen_sources: set[str] = set()
+    tcfg = config.get("target", {})
+    min_d = float(tcfg.get("min_duration_sec", 1.5)); max_d = float(tcfg.get("max_duration_sec", 4.0))
+    before = float(tcfg.get("required_before_sec", 3.0)); after = float(tcfg.get("required_after_sec", 3.0))
     for row in rows:
-        if not parse_bool(row["selected"]):
-            row["target_clip_path"] = ""
-            continue
-        source = sources.get(row["source_id"])
-        if source is None:
-            raise DatasetError(f"Target references missing source {row['source_id']}")
-        output = clips_root / "target" / f"{row['target_id']}.mp4"
-        existed = output.is_file()
-        clip_path, _duration = extract_clip(
-            source["video_path"],
-            float(row["start_sec"]),
-            float(row["end_sec"]),
-            output,
-            force=force,
-            dry_run=dry_run,
-        )
-        row["target_clip_path"] = clip_path
-        if not existed or force:
-            extracted += 1
-            if verbose:
-                print(f"  target clip: {row['target_id']} -> {clip_path}")
-    return extracted
+        tid = row["target_id"]; sid = row["source_id"]
+        if sid not in sources:
+            raise TCEError(f"Target {tid} refers to unknown source {sid}")
+        if sid in seen_sources:
+            raise TCEError(f"More than one retained target uses source {sid}")
+        seen_sources.add(sid)
+        if not parse_bool(row["human_validated"]):
+            raise TCEError(f"Target {tid} is not human validated")
+        start = float(row["start_sec"]); end = float(row["end_sec"]); duration = end - start
+        if abs(duration - float(row["duration_sec"])) > 1e-5:
+            raise TCEError(f"Target {tid} has inconsistent duration")
+        if duration < min_d - 1e-9 or duration > max_d + 1e-9:
+            raise TCEError(f"Target {tid} duration {duration:.3f}s is out of range")
+        source_duration = float(sources[sid]["duration_sec"])
+        if start < before - 1e-9 or source_duration - end < after - 1e-6:
+            raise TCEError(f"Target {tid} lacks the required bidirectional context")
+        if row["crime_category"] != sources[sid]["crime_category"]:
+            raise TCEError(f"Target {tid} category does not match source {sid}")
+        if not row["annotation"].strip():
+            raise TCEError(f"Target {tid} has an empty human annotation")
+    category_count = len({row["crime_category"] for row in rows})
+    if category_count != 13:
+        raise TCEError(f"Expected 13 represented anomalous/crime categories, found {category_count}")
+    return sorted(rows, key=lambda r: r["target_id"])
 
 
-def build_targets(
-    *,
-    config_path: str | Path = "configs/tce.yaml",
-    force: bool = False,
-    dry_run: bool = False,
-    verbose: bool = False,
-) -> TargetBuildResult:
-    config = load_config(config_path)
-    metadata_root, _, _ = _paths(config)
-    output = metadata_root / "targets.csv"
-    existing = _existing_target_map(output)
-    rows = select_targets(find_candidates(config_path=config_path), existing=existing)
-    clips_extracted = extract_targets(rows, config=config, force=force, dry_run=dry_run, verbose=verbose)
-    changed = atomic_write_csv(output, TARGET_FIELDS, rows, dry_run=dry_run, force=force)
-    selected = [row for row in rows if parse_bool(row["selected"])]
-    approved = [
-        row
-        for row in selected
-        if row["validation_status"] == "approved" and parse_bool(row["crime_event_confirmed"])
-    ]
-    return TargetBuildResult(
-        candidate_rows=len(rows),
-        selected_rows=len(selected),
-        approved_selected_rows=len(approved),
-        changed=changed,
-        clips_extracted=clips_extracted,
-        output_path=str(output),
+def select_ablation_targets(config: Mapping[str, Any]) -> list[dict[str, str]]:
+    targets = load_targets(config)
+    cfg = config.get("ablation", {})
+    target_count = int(cfg.get("target_count", 235)); seed = int(cfg.get("seed", project_seed(config)))
+    by_category: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for row in targets:
+        by_category[row["crime_category"]].append(row)
+    n = len(targets)
+    quotas = {cat: len(rows) * target_count / n for cat, rows in by_category.items()}
+    allocations = {cat: math.floor(value) for cat, value in quotas.items()}
+    remaining = target_count - sum(allocations.values())
+    ordered_remainders = sorted(
+        by_category,
+        key=lambda cat: (-(quotas[cat] - math.floor(quotas[cat])), cat),
     )
+    for cat in ordered_remainders[:remaining]:
+        allocations[cat] += 1
 
-
-def apply_target_review(
-    target_id: str,
-    *,
-    approved: bool,
-    crime_event_confirmed: bool,
-    reason: str = "",
-    notes: str = "",
-    config_path: str | Path = "configs/tce.yaml",
-) -> None:
-    """Persist one human target decision and append a validation audit event."""
-
-    config = load_config(config_path)
-    metadata_root, _, _ = _paths(config)
-    path = metadata_root / "targets.csv"
-    rows = read_csv_rows(path, TARGET_FIELDS)
-    found = False
-    for row in rows:
-        if row["target_id"] != target_id:
-            continue
-        found = True
-        row["validation_status"] = "approved" if approved else "rejected"
-        row["crime_event_confirmed"] = serialize_bool(crime_event_confirmed)
-        if approved and not crime_event_confirmed:
-            raise DatasetError("An approved target must have crime_event_confirmed=true")
-        if approved:
-            row["exclusion_reason"] = ""
-        else:
-            row["selected"] = "false"
-            row["exclusion_reason"] = "human_rejected" + (f":{reason}" if reason else "")
-        break
-    if not found:
-        raise DatasetError(f"Unknown target_id: {target_id}")
-    atomic_write_csv(path, TARGET_FIELDS, rows, force=True)
-
-    # Delayed import avoids a module cycle during normal stage construction.
-    from .validation import record_validation_event
-
-    record_validation_event(
-        entity_type="target",
-        entity_id=target_id,
-        validation_type="crime_event_visibility_and_annotation_match",
-        validator="human",
-        status="approved" if approved else "rejected",
-        reason=reason,
-        corrected_value=serialize_bool(crime_event_confirmed),
-        notes=notes,
-        config_path=config_path,
-    )
-
-
-def selected_targets(*, config_path: str | Path = "configs/tce.yaml", approved_only: bool = False) -> list[dict[str, str]]:
-    config = load_config(config_path)
-    metadata_root, _, _ = _paths(config)
-    rows = read_csv_rows(metadata_root / "targets.csv", TARGET_FIELDS)
-    selected = [row for row in rows if parse_bool(row["selected"])]
-    if approved_only:
-        selected = [
-            row
-            for row in selected
-            if row["validation_status"] == "approved" and parse_bool(row["crime_event_confirmed"])
-        ]
+    rng = random.Random(seed)
+    selected: list[dict[str, str]] = []
+    for cat in sorted(by_category):
+        rows = sorted(by_category[cat], key=lambda r: r["target_id"])
+        rng.shuffle(rows)
+        for rank, row in enumerate(rows[: allocations[cat]], start=1):
+            selected.append({
+                "target_id": row["target_id"],
+                "source_id": row["source_id"],
+                "crime_category": cat,
+                "category_rank": str(rank),
+                "category_allocation": str(allocations[cat]),
+                "seed": str(seed),
+            })
+    selected.sort(key=lambda r: r["target_id"])
+    if len(selected) != target_count:
+        raise TCEError(f"Ablation selection produced {len(selected)} targets, expected {target_count}")
     return selected
 
 
-__all__ = [
-    "TARGET_FIELDS",
-    "SELECTION_RULE",
-    "find_candidates",
-    "select_targets",
-    "extract_targets",
-    "build_targets",
-    "apply_target_review",
-    "selected_targets",
-]
+def write_ablation_targets(config: Mapping[str, Any]) -> Path:
+    output = metadata_root(config) / "ablation_targets.csv"
+    write_csv_atomic(output, ABLATION_FIELDS, select_ablation_targets(config))
+    return output
+
+
+def load_ablation_targets(config: Mapping[str, Any]) -> list[dict[str, str]]:
+    path = metadata_root(config) / "ablation_targets.csv"
+    rows = read_csv_rows(path, ABLATION_FIELDS)
+    expected = int(config.get("ablation", {}).get("target_count", 235))
+    if len(rows) != expected:
+        raise TCEError(f"Expected {expected} ablation targets, found {len(rows)}")
+    expected_rows = select_ablation_targets(config)
+    if rows != expected_rows:
+        raise TCEError("ablation_targets.csv does not match the deterministic seed-42 stratified selection")
+    return rows

@@ -1,25 +1,40 @@
-"""Central model registry for TCE generators and evaluators."""
+"""Active TCE model registry: exactly two evaluators; generator loaded only on demand."""
 from __future__ import annotations
 from pathlib import Path
 from typing import Any, Mapping
-from data.processes.dataset import DatasetError, load_config
-from models.evaluators.internvl.model import InternVLEvaluator
-from models.evaluators.qwen.model import QwenEvaluator
-from models.generators.mistral.model import MistralDistractorGenerator
 
-GENERATORS={"mistral": MistralDistractorGenerator}
-EVALUATORS={"qwen": QwenEvaluator, "internvl": InternVLEvaluator}
+from data.processes.common import TCEError, load_config
+from models.evaluators.qwen3 import Qwen3Evaluator
+from models.evaluators.internvl35 import InternVL35Evaluator
 
-def get_generator(name: str, *, config: Mapping[str, Any] | None=None, config_path: str | Path="configs/tce.yaml"):
-    key=name.lower().strip()
-    if key not in GENERATORS: raise DatasetError(f"Unknown generator: {name}. Available: {sorted(GENERATORS)}")
-    return GENERATORS[key](config or load_config(config_path))
+EVALUATORS = {"qwen3": Qwen3Evaluator, "internvl35": InternVL35Evaluator}
+GENERATOR_NAMES = ("mistral",)
 
-def get_evaluator(name: str, *, config: Mapping[str, Any] | None=None, config_path: str | Path="configs/tce.yaml"):
-    key=name.lower().strip()
-    if key not in EVALUATORS: raise DatasetError(f"Unknown evaluator: {name}. Available: {sorted(EVALUATORS)}")
+
+def evaluator_names() -> tuple[str, ...]:
+    return tuple(EVALUATORS)
+
+
+def get_evaluator(
+    name: str,
+    *,
+    config: Mapping[str, Any] | None = None,
+    config_path: str | Path = "configs/tce.yaml",
+):
+    key = str(name).strip().lower()
+    if key not in EVALUATORS:
+        raise TCEError(f"Unknown evaluator {name!r}; choose from {sorted(EVALUATORS)}")
     return EVALUATORS[key](config or load_config(config_path), config_path=config_path)
 
-def evaluator_names() -> tuple[str,...]: return tuple(EVALUATORS)
 
-__all__=["GENERATORS","EVALUATORS","get_generator","get_evaluator","evaluator_names"]
+def get_generator(
+    name: str,
+    *,
+    config: Mapping[str, Any] | None = None,
+    config_path: str | Path = "configs/tce.yaml",
+):
+    key = str(name).strip().lower()
+    if key not in GENERATOR_NAMES:
+        raise TCEError(f"Unknown generator {name!r}; choose from {list(GENERATOR_NAMES)}")
+    from models.generators.mistral import MistralDistractorGenerator
+    return MistralDistractorGenerator(config or load_config(config_path))

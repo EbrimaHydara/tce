@@ -1,9 +1,0 @@
-run_id,model_id,comparison,test,statistic,p_value,adjusted_p_value,significant,delta_accuracy
-run_ed221dc23815,internvl,TO_vs_RTC_vs_ITC,cochran_q,8.722222222,0.01276419733,,true,
-run_ed221dc23815,internvl,RTC_vs_TO,mcnemar,5.76,0.02097873568,0.04195747136,true,0.05117270789
-run_ed221dc23815,internvl,RTC_vs_ITC,mcnemar,7.681818182,0.007343408724,0.02203022617,true,0.05543710021
-run_ed221dc23815,internvl,TO_vs_ITC,mcnemar,0.04,0.9204107626,0.9204107626,false,0.004264392324
-run_ed221dc23815,qwen,TO_vs_RTC_vs_ITC,cochran_q,8.166666667,0.01685120126,,true,
-run_ed221dc23815,qwen,RTC_vs_TO,mcnemar,6.391304348,0.01543229745,0.04629689236,true,0.0447761194
-run_ed221dc23815,qwen,RTC_vs_ITC,mcnemar,5.444444444,0.02565435797,0.05130871594,false,0.0447761194
-run_ed221dc23815,qwen,TO_vs_ITC,mcnemar,0,1,1,false,0

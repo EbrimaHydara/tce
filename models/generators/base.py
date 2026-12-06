@@ -1,5 +1,4 @@
-"""Common human-grounded distractor generator interface."""
-
+"""Common interface for optional distractor generators."""
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -7,7 +6,7 @@ from typing import Any, Mapping
 
 
 class DistractorGenerator(ABC):
-    """Base class for deterministic exam-distractor generators."""
+    """Base class for reproducibility-only distractor generators."""
 
     prompt_version = "unknown"
 

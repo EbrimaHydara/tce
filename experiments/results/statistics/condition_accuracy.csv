@@ -1,7 +1,0 @@
-run_id,model_id,condition,n,correct_count,invalid_count,accuracy
-run_ed221dc23815,internvl,TO,469,309,0,0.6588486141
-run_ed221dc23815,internvl,RTC,469,333,0,0.710021322
-run_ed221dc23815,internvl,ITC,469,307,0,0.6545842217
-run_ed221dc23815,qwen,TO,469,305,7,0.6503198294
-run_ed221dc23815,qwen,RTC,469,326,5,0.6950959488
-run_ed221dc23815,qwen,ITC,469,305,4,0.6503198294

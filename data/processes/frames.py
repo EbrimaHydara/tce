@@ -1,240 +1,204 @@
-"""Canonical frame sampling for fixed TO/RTC/ITC scientific inputs."""
-
+"""Canonical global-grid frame sampling and exact frame decoding."""
 from __future__ import annotations
 
-from collections import Counter, defaultdict
-from dataclasses import dataclass
+import math
+from collections import defaultdict
+from decimal import Decimal, ROUND_CEILING
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping, Sequence
 
-from .contexts import CONTEXT_FIELDS
-from .dataset import (
-    DatasetError,
-    atomic_write_csv,
-    configured_path,
-    format_float,
-    load_config,
-    probe_video,
-    read_csv_rows,
-    resolve_repo_path,
-    serialize_bool,
-)
-from .targets import TARGET_FIELDS
-from .trials import CONDITIONS, TRIAL_FIELDS
+from .common import CONDITIONS, TCEError, format_float, metadata_root, read_csv_rows, write_csv_atomic
+from .sources import source_index, video_path_for_source
+from .targets import load_ablation_targets, load_targets
+from .contexts import construct_contexts
 
 FRAME_FIELDS = (
-    "trial_id",
-    "segment",
-    "frame_order",
-    "source_clip_path",
-    "frame_index",
-    "timestamp_sec",
-    "source_timestamp_sec",
-    "sampling_method",
-    "requested_frames",
-    "repeated",
+    "target_id", "source_id", "condition", "sampling_fps", "grid_index", "grid_timestamp_sec",
+    "native_frame_index", "native_frame_timestamp_sec", "is_target_interval", "sequence_index",
+    "duplicate_grid_indices",
 )
-SEGMENT_ORDER = {"before": 0, "target": 1, "after": 2}
 
 
-@dataclass(frozen=True, slots=True)
-class FrameBuildResult:
-    trial_count: int
-    row_count: int
-    changed: bool
-    output_path: str
-
-
-def uniform_center_indices(total_frames: int, requested_frames: int) -> list[int]:
-    if total_frames <= 0:
-        raise DatasetError("Cannot sample from a clip with zero frames")
-    if requested_frames <= 0:
-        raise DatasetError("requested_frames must be positive")
-    indices: list[int] = []
-    for order in range(requested_frames):
-        index = int(((order + 0.5) * total_frames) // requested_frames)
-        indices.append(min(max(index, 0), total_frames - 1))
+def master_grid_indices(start_sec: float | str, end_sec: float | str, sampling_fps: int) -> list[int]:
+    if sampling_fps not in {4, 8}:
+        raise TCEError("sampling_fps must be 4 or 8")
+    a = Decimal(str(start_sec)); b = Decimal(str(end_sec)); master = Decimal(8)
+    if b <= a:
+        raise TCEError(f"Invalid half-open interval [{a}, {b})")
+    first = int((a * master).to_integral_value(rounding=ROUND_CEILING))
+    stop = int((b * master).to_integral_value(rounding=ROUND_CEILING))
+    indices = list(range(max(0, first), max(0, stop)))
+    if sampling_fps == 4:
+        indices = [k for k in indices if k % 2 == 0]
     return indices
 
 
-def _sample_clip(
-    clip_path: str,
-    requested: int,
-    *,
-    method: str,
-    source_start_sec: float | None,
-) -> list[dict[str, str]]:
-    if method != "uniform_centers":
-        raise DatasetError(f"Unsupported frame sampling method: {method}")
-    path = resolve_repo_path(clip_path)
-    props = probe_video(path, decode_check=True, count_frames=True)
-    if not props.decodable or props.fps <= 0 or props.duration_sec <= 0:
-        raise DatasetError(f"Cannot sample invalid clip {path}: {props.error}")
-    total_frames = props.frame_count or max(1, int(round(props.duration_sec * props.fps)))
-    indices = uniform_center_indices(total_frames, requested)
-    counts = Counter(indices)
-    rows: list[dict[str, str]] = []
-    for order, index in enumerate(indices):
-        timestamp = min((index + 0.5) / props.fps, props.duration_sec)
-        source_timestamp = "" if source_start_sec is None else format_float(source_start_sec + timestamp)
-        rows.append(
-            {
-                "frame_order": str(order),
-                "source_clip_path": clip_path,
-                "frame_index": str(index),
-                "timestamp_sec": format_float(timestamp),
-                "source_timestamp_sec": source_timestamp,
-                "sampling_method": method,
-                "requested_frames": str(requested),
-                "repeated": serialize_bool(counts[index] > 1),
-            }
-        )
-    return rows
+def nearest_native_frame(grid_timestamp_sec: float, native_fps: float, frame_count: int) -> tuple[int, float]:
+    if native_fps <= 0 or frame_count <= 0:
+        raise TCEError("native_fps and frame_count must be positive")
+    # Deterministic nearest-index mapping; exact half-frame ties choose the later index.
+    raw = grid_timestamp_sec * native_fps
+    index = int(math.floor(raw + 0.5))
+    index = min(max(index, 0), frame_count - 1)
+    return index, index / native_fps
 
 
-def build_frame_sampling(
-    *,
-    config_path: str | Path = "configs/tce.yaml",
-    force: bool = False,
-    dry_run: bool = False,
-    verbose: bool = False,
-) -> FrameBuildResult:
-    config = load_config(config_path)
-    metadata_root = configured_path(config, "metadata_root", "data/metadata")
-    trials = read_csv_rows(metadata_root / "trials.csv", TRIAL_FIELDS)
-    targets = {row["target_id"]: row for row in read_csv_rows(metadata_root / "targets.csv", TARGET_FIELDS)}
-    contexts = {row["context_id"]: row for row in read_csv_rows(metadata_root / "contexts.csv", CONTEXT_FIELDS)}
-    if not trials:
-        raise DatasetError("trials.csv is empty; build trials before frame sampling")
-
-    # Phase-9 frame construction assumes the complete model-independent exam:
-    # exactly one TO, RTC and ITC row per retained target.
-    trial_counts = Counter((row["target_id"], row["condition"]) for row in trials)
-    target_ids = sorted({row["target_id"] for row in trials})
-    for target_id in target_ids:
-        conditions = {row["condition"] for row in trials if row["target_id"] == target_id}
-        if conditions != set(CONDITIONS):
-            raise DatasetError(
-                f"Target {target_id} does not have exactly TO/RTC/ITC trials: {sorted(conditions)}"
-            )
-        for condition in CONDITIONS:
-            if trial_counts[(target_id, condition)] != 1:
-                raise DatasetError(
-                    f"Target {target_id} has {trial_counts[(target_id, condition)]} {condition} trials"
-                )
-
-    frames_cfg = config.get("frames", {}) if isinstance(config.get("frames", {}), Mapping) else {}
-    method = str(frames_cfg.get("sampling_method", "uniform_centers"))
-    target_budget = int(frames_cfg.get("target_frames", 16))
-    before_budget = int(frames_cfg.get("before_frames", 8))
-    after_budget = int(frames_cfg.get("after_frames", 8))
-    if bool(frames_cfg.get("persist_images", False)):
-        raise DatasetError("TCE frame contract requires frames.persist_images=false")
-    if not bool(frames_cfg.get("persist_sampling_metadata", True)):
-        raise DatasetError("TCE frame contract requires frames.persist_sampling_metadata=true")
-    if min(target_budget, before_budget, after_budget) <= 0:
-        raise DatasetError("All configured frame budgets must be positive")
-
-    # Compute the target sampling once per target, then copy those exact rows to
-    # every condition. This makes equality an implementation invariant rather
-    # than merely a post-hoc check.
-    target_sampling: dict[str, list[dict[str, str]]] = {}
-    for target_id in sorted({trial["target_id"] for trial in trials}):
-        target = targets.get(target_id)
-        if target is None:
-            raise DatasetError(f"Trial target is missing from targets.csv: {target_id}")
-        target_sampling[target_id] = _sample_clip(
-            target["target_clip_path"],
-            target_budget,
-            method=method,
-            source_start_sec=float(target["start_sec"]),
-        )
-
-    output_rows: list[dict[str, str]] = []
-    for trial in sorted(trials, key=lambda row: (row["target_id"], CONDITIONS.index(row["condition"]))):
-        target_id = trial["target_id"]
-        trial_id = trial["trial_id"]
-        condition = trial["condition"]
-        if condition != "TO":
-            context = contexts.get(trial["context_id"])
-            if context is None:
-                raise DatasetError(f"Missing context {trial['context_id']} for trial {trial_id}")
-            for segment, clip_field, start_field, budget in (
-                ("before", "before_clip_path", "before_start_sec", before_budget),
-                ("after", "after_clip_path", "after_start_sec", after_budget),
-            ):
-                sampled = _sample_clip(
-                    context[clip_field],
-                    budget,
-                    method=method,
-                    source_start_sec=float(context[start_field]),
-                )
-                for row in sampled:
-                    output_rows.append({"trial_id": trial_id, "segment": segment, **row})
-
-        for row in target_sampling[target_id]:
-            output_rows.append({"trial_id": trial_id, "segment": "target", **row})
-        if verbose:
-            print(f"  frames: {trial_id} ({condition})")
-
-    output_rows.sort(
-        key=lambda row: (row["trial_id"], SEGMENT_ORDER[row["segment"]], int(row["frame_order"]))
-    )
-    expected_rows = len(target_ids) * (3 * target_budget + 2 * before_budget + 2 * after_budget)
-    if len(output_rows) != expected_rows:
-        raise DatasetError(
-            f"Frame builder produced {len(output_rows)} rows; expected {expected_rows}"
-        )
-    output = metadata_root / "frame_sampling.csv"
-    changed = atomic_write_csv(output, FRAME_FIELDS, output_rows, dry_run=dry_run, force=force)
-    return FrameBuildResult(
-        trial_count=len(trials), row_count=len(output_rows), changed=changed, output_path=str(output)
-    )
-
-
-def load_trial_frames(
-    trial_id: str,
-    *,
-    config_path: str | Path = "configs/tce.yaml",
-) -> dict[str, list[Any]]:
-    """Decode the exact persisted frame indices for one trial at model runtime."""
-
-    config = load_config(config_path)
-    metadata_root = configured_path(config, "metadata_root", "data/metadata")
-    rows = [
-        row
-        for row in read_csv_rows(metadata_root / "frame_sampling.csv", FRAME_FIELDS)
-        if row["trial_id"] == trial_id
-    ]
-    if not rows:
-        raise DatasetError(f"No frame-sampling records for trial {trial_id}")
+def _probe_capture(path: Path):
     try:
         import cv2
     except ImportError as exc:
-        raise DatasetError("OpenCV is required to decode canonical trial frames") from exc
+        raise TCEError("OpenCV is required for video frame sampling") from exc
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        cap.release(); raise TCEError(f"Could not open source video: {path}")
+    fps = float(cap.get(cv2.CAP_PROP_FPS)); frame_count = int(round(float(cap.get(cv2.CAP_PROP_FRAME_COUNT))))
+    if fps <= 0 or frame_count <= 0:
+        cap.release(); raise TCEError(f"Invalid FPS/frame count for {path}: fps={fps}, frames={frame_count}")
+    return cap, fps, frame_count
 
-    grouped: defaultdict[str, list[dict[str, str]]] = defaultdict(list)
-    for row in rows:
-        grouped[row["source_clip_path"]].append(row)
-    decoded: dict[tuple[str, int], Any] = {}
-    for clip_path, clip_rows in grouped.items():
-        cap = cv2.VideoCapture(str(resolve_repo_path(clip_path)))
-        if not cap.isOpened():
-            raise DatasetError(f"Unable to open canonical frame clip: {clip_path}")
+
+def _verify_decodable(cap, indices: Iterable[int], *, path: Path) -> None:
+    import cv2
+    for index in sorted(set(indices)):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, int(index))
+        ok, frame = cap.read()
+        if not ok or frame is None:
+            raise TCEError(f"Native frame {index} is not decodable in {path}")
+
+
+def sample_target_rows(
+    *, target: Mapping[str, str], contexts: Mapping[tuple[str, str], Mapping[str, str]],
+    sampling_fps: int, native_fps: float, frame_count: int,
+) -> list[dict[str, str]]:
+    target_start = float(target["start_sec"]); target_end = float(target["end_sec"])
+    all_rows: list[dict[str, str]] = []
+    for condition in CONDITIONS:
+        ctx = contexts[(target["target_id"], condition)]
+        requested: list[tuple[int, float, int, float]] = []
+        for k in master_grid_indices(ctx["visible_start_sec"], ctx["visible_end_sec"], sampling_fps):
+            grid_ts = k / 8.0
+            native_index, native_ts = nearest_native_frame(grid_ts, native_fps, frame_count)
+            requested.append((k, grid_ts, native_index, native_ts))
+        grouped: dict[int, list[tuple[int, float, int, float]]] = {}
+        order: list[int] = []
+        for item in requested:
+            native_index = item[2]
+            if native_index not in grouped:
+                grouped[native_index] = []; order.append(native_index)
+            grouped[native_index].append(item)
+        for seq, native_index in enumerate(order):
+            items = grouped[native_index]; first = items[0]
+            duplicate = ";".join(str(item[0]) for item in items[1:])
+            all_rows.append({
+                "target_id": target["target_id"], "source_id": target["source_id"], "condition": condition,
+                "sampling_fps": str(sampling_fps), "grid_index": str(first[0]),
+                "grid_timestamp_sec": format_float(first[1]), "native_frame_index": str(native_index),
+                "native_frame_timestamp_sec": format_float(first[3]),
+                "is_target_interval": "true" if target_start <= first[1] < target_end else "false",
+                "sequence_index": str(seq), "duplicate_grid_indices": duplicate,
+            })
+    return all_rows
+
+
+def build_all_frame_sampling(config: Mapping[str, Any]) -> Path:
+    """Build the complete canonical frame table required by TCE in one pass.
+
+    The output always contains full 4 fps sampling for every retained target and
+    8 fps sampling for exactly the deterministic 235-target ablation subset.
+    Both densities are generated from the same probed native video in the same
+    preparation pass, then written atomically as one table.
+    """
+    targets = load_targets(config)
+    ablation_ids = {row["target_id"] for row in load_ablation_targets(config)}
+    sources = source_index(config)
+    contexts = {(row["target_id"], row["condition"]): row for row in construct_contexts(config)}
+    generated: list[dict[str, str]] = []
+
+    for index, target in enumerate(targets, start=1):
+        source = sources[target["source_id"]]
+        path = video_path_for_source(source)
+        if not path.is_file():
+            raise TCEError(
+                f"Missing source video for {target['target_id']}: {path}. "
+                "Link/place the UCF-Crime Videos directory as documented in README.md before running `tce data prepare`."
+            )
+
+        cap, actual_fps, frame_count = _probe_capture(path)
         try:
-            for frame_index in sorted({int(row["frame_index"]) for row in clip_rows}):
-                cap.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
-                ok, frame = cap.read()
-                if not ok or frame is None:
-                    raise DatasetError(f"Unable to decode frame {frame_index} from {clip_path}")
-                decoded[(clip_path, frame_index)] = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            target_rows: list[dict[str, str]] = []
+            target_rows.extend(
+                sample_target_rows(
+                    target=target, contexts=contexts, sampling_fps=4,
+                    native_fps=actual_fps, frame_count=frame_count,
+                )
+            )
+            if target["target_id"] in ablation_ids:
+                target_rows.extend(
+                    sample_target_rows(
+                        target=target, contexts=contexts, sampling_fps=8,
+                        native_fps=actual_fps, frame_count=frame_count,
+                    )
+                )
+            _verify_decodable(
+                cap,
+                [int(row["native_frame_index"]) for row in target_rows],
+                path=path,
+            )
         finally:
             cap.release()
 
-    result: dict[str, list[Any]] = {"before": [], "target": [], "after": []}
-    for row in sorted(rows, key=lambda r: (SEGMENT_ORDER[r["segment"]], int(r["frame_order"]))):
-        result[row["segment"]].append(decoded[(row["source_clip_path"], int(row["frame_index"]))])
-    return result
+        generated.extend(target_rows)
+        if index == 1 or index % 50 == 0 or index == len(targets):
+            print(
+                f"frames: {index}/{len(targets)} targets "
+                f"(4fps=all; 8fps={len(ablation_ids)}-target ablation subset)"
+            )
+
+    generated.sort(
+        key=lambda r: (
+            r["target_id"], int(r["sampling_fps"]),
+            CONDITIONS.index(r["condition"]), int(r["sequence_index"]),
+        )
+    )
+    output = metadata_root(config) / "frame_sampling.csv"
+    write_csv_atomic(output, FRAME_FIELDS, generated)
+    return output
 
 
-__all__ = ["FRAME_FIELDS", "uniform_center_indices", "build_frame_sampling", "load_trial_frames"]
+def load_frame_sampling(config: Mapping[str, Any]) -> list[dict[str, str]]:
+    return read_csv_rows(metadata_root(config) / "frame_sampling.csv", FRAME_FIELDS)
+
+
+def trial_frame_rows(config: Mapping[str, Any], trial: Mapping[str, str]) -> list[dict[str, str]]:
+    fps = str(trial["sampling_fps"]); key = (trial["target_id"], trial["condition"], fps)
+    rows = [row for row in load_frame_sampling(config) if (row["target_id"], row["condition"], row["sampling_fps"]) == key]
+    rows.sort(key=lambda r: int(r["sequence_index"]))
+    if not rows:
+        raise TCEError(f"No canonical frame rows for target={key[0]} condition={key[1]} fps={key[2]}")
+    return rows
+
+
+def decode_trial_frames(config: Mapping[str, Any], trial: Mapping[str, str]) -> list[Any]:
+    try:
+        import cv2
+    except ImportError as exc:
+        raise TCEError("OpenCV is required for frame decoding") from exc
+    sources = source_index(config); source = sources[trial["source_id"]]; path = video_path_for_source(source)
+    rows = trial_frame_rows(config, trial)
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        cap.release(); raise TCEError(f"Could not open source video: {path}")
+    frames: list[Any] = []
+    try:
+        for row in rows:
+            index = int(row["native_frame_index"])
+            cap.set(cv2.CAP_PROP_POS_FRAMES, index)
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                raise TCEError(f"Failed to decode canonical frame {index} from {path}")
+            frames.append(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+    finally:
+        cap.release()
+    if len(frames) != len(rows):
+        raise TCEError("Decoded frame count differs from canonical frame metadata")
+    return frames

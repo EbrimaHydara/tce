@@ -1,3 +1,0 @@
-target_count,category_count,context_before_sec,context_after_sec,target_frames,before_frames,after_frames,model_id,model_name,family,quantization
-469,13,3.0,3.0,16,8,8,internvl,OpenGVLab/InternVL3_5-8B,InternVL3.5,bnb_8bit
-469,13,3.0,3.0,16,8,8,qwen,Qwen/Qwen3-VL-4B-Instruct,Qwen3-VL,none

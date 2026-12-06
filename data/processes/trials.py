@@ -1,293 +1,99 @@
-"""Model-independent TCE exam manifest construction and freeze support."""
-
+"""Fixed-option paired trial construction for ITE/CTX1/CTX2/CTX3."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
-from .contexts import CONTEXT_FIELDS
-from .dataset import (
-    DatasetError,
-    atomic_write_csv,
-    configured_path,
-    dataset_version,
-    derive_seed,
-    load_config,
-    parse_bool,
-    project_seed,
-    read_csv_rows,
-    serialize_bool,
-    stable_id,
-)
-from .distractors import DISTRACTOR_FIELDS
-from .targets import TARGET_FIELDS
+from .common import CONDITIONS, PROMPT_ID, TCEError, derive_seed, metadata_root, project_seed, read_csv_rows, stable_id, write_csv_atomic
+from .contexts import CONTEXT_FIELDS, construct_contexts
+from .targets import load_ablation_targets, load_targets
 
+DISTRACTOR_FIELDS = (
+    "target_id", "original", "generated_distractor_1", "generated_distractor_2", "human_status",
+    "human_distractor_1", "human_distractor_2", "final_distractor_1", "final_distractor_2",
+    "generator_model", "generator_revision", "generation_prompt_version", "generation_seed",
+)
 TRIAL_FIELDS = (
-    "trial_id",
-    "target_id",
-    "condition",
-    "target_clip_path",
-    "context_id",
-    "before_clip_path",
-    "after_clip_path",
-    "option_a",
-    "option_b",
-    "option_c",
-    "correct_option",
-    "correct_answer_type",
-    "distractor_1_option",
-    "distractor_2_option",
-    "option_seed",
-    "prompt_version",
-    "dataset_version",
-    "frozen",
+    "trial_id", "target_id", "source_id", "condition", "visible_start_sec", "visible_end_sec",
+    "target_start_in_input_sec", "target_end_in_input_sec", "sampling_fps", "option_a", "option_b",
+    "option_c", "correct_option", "option_seed", "prompt_id",
 )
-CONDITIONS = ("TO", "RTC", "ITC")
-PROMPT_VERSION = "tce_exam_v2"
 
 
-@dataclass(frozen=True, slots=True)
-class TrialBuildResult:
-    target_count: int
-    trial_count: int
-    frozen_count: int
-    changed: bool
-    output_path: str
+def load_distractors(config: Mapping[str, Any]) -> dict[str, dict[str, str]]:
+    rows = read_csv_rows(metadata_root(config) / "distractors.csv", DISTRACTOR_FIELDS)
+    result: dict[str, dict[str, str]] = {}
+    for row in rows:
+        tid = row["target_id"]
+        if tid in result:
+            raise TCEError(f"Duplicate distractor row for {tid}")
+        if row["human_status"] not in {"approved", "edited"}:
+            raise TCEError(f"Distractor set for {tid} is not human approved")
+        if not row["original"].strip() or not row["final_distractor_1"].strip() or not row["final_distractor_2"].strip():
+            raise TCEError(f"Distractor set for {tid} is incomplete")
+        result[tid] = row
+    return result
 
 
-def _metadata_root(config: Mapping[str, Any]) -> Path:
-    return configured_path(config, "metadata_root", "data/metadata")
-
-
-def _retained_inputs(
-    config: Mapping[str, Any],
-) -> tuple[
-    list[dict[str, str]],
-    dict[str, dict[str, str]],
-    dict[tuple[str, str], dict[str, str]],
-]:
-    """Load the exact human-approved inputs allowed to define the exam."""
-
-    root = _metadata_root(config)
-    target_rows = read_csv_rows(root / "targets.csv", TARGET_FIELDS)
-    targets = [
-        row
-        for row in target_rows
-        if parse_bool(row["selected"])
-        and row["validation_status"] == "approved"
-        and parse_bool(row["crime_event_confirmed"])
-        and row["target_clip_path"]
-    ]
-    target_ids = [row["target_id"] for row in targets]
-    if len(target_ids) != len(set(target_ids)):
-        raise DatasetError("Selected approved targets contain duplicate target_id values")
-
-    distractor_rows = read_csv_rows(root / "distractors.csv", DISTRACTOR_FIELDS)
-    distractors: dict[str, dict[str, str]] = {}
-    for row in distractor_rows:
-        target_id = row["target_id"]
-        if target_id in distractors:
-            raise DatasetError(f"Duplicate distractor record for target {target_id}")
-        if (
-            row["human_status"] in {"approved", "edited"}
-            and row["final_distractor_1"]
-            and row["final_distractor_2"]
-        ):
-            distractors[target_id] = row
-
-    context_rows = read_csv_rows(root / "contexts.csv", CONTEXT_FIELDS)
-    contexts: dict[tuple[str, str], dict[str, str]] = {}
-    for row in context_rows:
-        if row["condition"] not in {"RTC", "ITC"} or not parse_bool(row["validated"]):
-            continue
-        key = (row["target_id"], row["condition"])
-        if key in contexts:
-            raise DatasetError(
-                f"Duplicate validated {row['condition']} context for target {row['target_id']}"
-            )
-        contexts[key] = row
-
-    selected_ids = set(target_ids)
-    missing_distractors = sorted(selected_ids - set(distractors))
-    if missing_distractors:
-        raise DatasetError(
-            "Human-approved targets are missing final distractors: "
-            + ", ".join(missing_distractors[:10])
-        )
-    missing_contexts = [
-        f"{target_id}:{condition}"
-        for target_id in sorted(selected_ids)
-        for condition in ("RTC", "ITC")
-        if (target_id, condition) not in contexts
-    ]
-    if missing_contexts:
-        raise DatasetError(
-            "Human-approved targets are missing validated contexts: "
-            + ", ".join(missing_contexts[:10])
-        )
-    return targets, distractors, contexts
-
-
-def assign_options(
-    targets: list[dict[str, str]],
-    distractors: Mapping[str, Mapping[str, str]],
-    *,
-    seed: int,
-) -> dict[str, dict[str, str]]:
-    """Balance correct A/B/C positions and fix both distractor positions per target."""
-
-    letters = ("A", "B", "C")
-    ordered = sorted(targets, key=lambda row: row["target_id"])
-    offset = seed % 3
+def assign_options(config: Mapping[str, Any]) -> dict[str, dict[str, str]]:
+    targets = load_targets(config); distractors = load_distractors(config); seed = project_seed(config)
+    letters = ("A", "B", "C"); offset = seed % 3
     assignments: dict[str, dict[str, str]] = {}
-    for index, target in enumerate(ordered):
-        target_id = target["target_id"]
-        distractor = distractors.get(target_id)
-        if distractor is None:
-            raise DatasetError(f"Target {target_id} lacks an approved final distractor set")
-        correct = letters[(index + offset) % 3]
+    for index, target in enumerate(targets):
+        tid = target["target_id"]
+        if tid not in distractors:
+            raise TCEError(f"Target {tid} has no approved distractor set")
+        d = distractors[tid]; correct = letters[(index + offset) % 3]
         remaining = [letter for letter in letters if letter != correct]
-        option_seed = derive_seed(seed, target_id, "options")
-        if option_seed % 2:
-            distractor_1_letter, distractor_2_letter = remaining[1], remaining[0]
-        else:
-            distractor_1_letter, distractor_2_letter = remaining[0], remaining[1]
-        values = {
-            correct: distractor["original"],
-            distractor_1_letter: distractor["final_distractor_1"],
-            distractor_2_letter: distractor["final_distractor_2"],
+        option_seed = derive_seed(seed, tid, "options")
+        d1_letter, d2_letter = (remaining[1], remaining[0]) if option_seed % 2 else (remaining[0], remaining[1])
+        values = {correct: d["original"], d1_letter: d["final_distractor_1"], d2_letter: d["final_distractor_2"]}
+        assignments[tid] = {
+            "option_a": values["A"], "option_b": values["B"], "option_c": values["C"],
+            "correct_option": correct, "option_seed": str(option_seed),
         }
-        assignments[target_id] = {
-            "option_a": values["A"],
-            "option_b": values["B"],
-            "option_c": values["C"],
-            "correct_option": correct,
-            "distractor_1_option": distractor_1_letter,
-            "distractor_2_option": distractor_2_letter,
-            "option_seed": str(option_seed),
-        }
+    counts = {letter: sum(row["correct_option"] == letter for row in assignments.values()) for letter in letters}
+    if counts != {"A": 157, "B": 156, "C": 156}:
+        raise TCEError(f"Correct-option balance changed unexpectedly: {counts}")
     return assignments
 
 
-def build_trials(
-    *,
-    config_path: str | Path = "configs/tce.yaml",
-    force: bool = False,
-    dry_run: bool = False,
-    verbose: bool = False,
-) -> TrialBuildResult:
-    config = load_config(config_path)
-    root = _metadata_root(config)
-    output = root / "trials.csv"
-    exam_cfg = config.get("exam", {}) if isinstance(config.get("exam", {}), Mapping) else {}
-    if int(exam_cfg.get("option_count", 3)) != 3:
-        raise DatasetError("TCE Phase 9 requires exam.option_count=3")
-    if str(exam_cfg.get("correct_source", "uca_annotation")) != "uca_annotation":
-        raise DatasetError("TCE Phase 9 requires exam.correct_source=uca_annotation")
-    targets, distractors, contexts = _retained_inputs(config)
-    if not targets:
-        raise DatasetError("No human-approved retained targets are available for trial construction")
-    assignments = assign_options(targets, distractors, seed=project_seed(config))
-    version = dataset_version(config)
-    existing_rows: list[dict[str, str]] = []
-    if output.is_file():
-        import csv
-        with output.open("r", encoding="utf-8", newline="") as handle:
-            reader = csv.DictReader(handle)
-            fields = tuple(reader.fieldnames or ())
-            raw_rows = [dict(row) for row in reader]
-        insertion_omission_fields = tuple(
-            "insertion_option" if field == "distractor_1_option" else
-            "omission_option" if field == "distractor_2_option" else field
-            for field in TRIAL_FIELDS
-        )
-        substitution_fields = tuple(
-            "substitution_1_option" if field == "distractor_1_option" else
-            "substitution_2_option" if field == "distractor_2_option" else field
-            for field in TRIAL_FIELDS
-        )
-        if fields == TRIAL_FIELDS:
-            existing_rows = raw_rows
-        elif fields in {insertion_omission_fields, substitution_fields} and not raw_rows:
-            existing_rows = []
-        elif fields in {insertion_omission_fields, substitution_fields}:
-            raise DatasetError(
-                "trials.csv contains rows from an earlier distractor schema. "
-                "Archive them before rebuilding the relaxed benchmark."
-            )
-        else:
-            raise DatasetError(f"Unsupported trials.csv header in {output}: {fields}")
-    existing = {row["trial_id"]: row for row in existing_rows}
+def construct_trials(config: Mapping[str, Any], *, sampling_fps: int = 4, ablation_only: bool = False) -> list[dict[str, str]]:
+    if sampling_fps not in {4, 8}:
+        raise TCEError("TCE supports only 4 fps main sampling and 8 fps ablation sampling")
+    if sampling_fps == 8 and not ablation_only:
+        raise TCEError("8 fps trials are restricted to the predefined ablation subset; use ablation_only=True")
+    targets = load_targets(config); selected = None
+    if ablation_only:
+        selected = {row["target_id"] for row in load_ablation_targets(config)}
+        targets = [row for row in targets if row["target_id"] in selected]
+    contexts = {(row["target_id"], row["condition"]): row for row in construct_contexts(config)}
+    options = assign_options(config)
     rows: list[dict[str, str]] = []
-
-    for target in sorted(targets, key=lambda row: row["target_id"]):
-        target_id = target["target_id"]
-        options = assignments[target_id]
+    for target in targets:
+        tid = target["target_id"]
         for condition in CONDITIONS:
-            context = None if condition == "TO" else contexts.get((target_id, condition))
-            if condition != "TO" and context is None:
-                raise DatasetError(f"Missing validated {condition} context for target {target_id}")
-            trial_id = stable_id("trl", target_id, condition, version)
-            desired = {
-                "trial_id": trial_id,
-                "target_id": target_id,
-                "condition": condition,
-                "target_clip_path": target["target_clip_path"],
-                "context_id": "" if context is None else context["context_id"],
-                "before_clip_path": "" if context is None else context["before_clip_path"],
-                "after_clip_path": "" if context is None else context["after_clip_path"],
-                **options,
-                "correct_answer_type": "original",
-                "prompt_version": PROMPT_VERSION,
-                "dataset_version": version,
-                "frozen": "false",
-            }
-            previous = existing.get(trial_id)
-            if previous and parse_bool(previous.get("frozen")):
-                defining = {key: value for key, value in desired.items() if key != "frozen"}
-                previous_defining = {key: previous.get(key, "") for key in defining}
-                if defining != previous_defining and not force:
-                    raise DatasetError(
-                        f"Frozen trial {trial_id} would change. Use a new benchmark version or explicit --force."
-                    )
-                if defining == previous_defining:
-                    desired["frozen"] = "true"
-            rows.append(desired)
-            if verbose:
-                print(f"  trial: {trial_id} {condition}")
-
-    rows.sort(key=lambda row: (row["target_id"], CONDITIONS.index(row["condition"])))
-    changed = atomic_write_csv(output, TRIAL_FIELDS, rows, dry_run=dry_run, force=False)
-    return TrialBuildResult(
-        target_count=len(targets),
-        trial_count=len(rows),
-        frozen_count=sum(parse_bool(row["frozen"]) for row in rows),
-        changed=changed,
-        output_path=str(output),
-    )
+            ctx = contexts[(tid, condition)]
+            rows.append({
+                "trial_id": stable_id("trl", tid, condition, sampling_fps, PROMPT_ID),
+                "target_id": tid, "source_id": target["source_id"], "condition": condition,
+                "visible_start_sec": ctx["visible_start_sec"], "visible_end_sec": ctx["visible_end_sec"],
+                "target_start_in_input_sec": ctx["target_start_in_input_sec"],
+                "target_end_in_input_sec": ctx["target_end_in_input_sec"],
+                "sampling_fps": str(sampling_fps), **options[tid], "prompt_id": PROMPT_ID,
+            })
+    return rows
 
 
-def freeze_trials(
-    *,
-    config_path: str | Path = "configs/tce.yaml",
-    dry_run: bool = False,
-) -> TrialBuildResult:
-    config = load_config(config_path)
-    output = _metadata_root(config) / "trials.csv"
-    rows = read_csv_rows(output, TRIAL_FIELDS)
-    if not rows:
-        raise DatasetError("Cannot freeze an empty trials.csv")
-    for row in rows:
-        row["frozen"] = "true"
-    changed = atomic_write_csv(output, TRIAL_FIELDS, rows, dry_run=dry_run, force=False)
-    return TrialBuildResult(
-        target_count=len({row["target_id"] for row in rows}),
-        trial_count=len(rows),
-        frozen_count=len(rows),
-        changed=changed,
-        output_path=str(output),
-    )
+def build_main_trials(config: Mapping[str, Any]) -> Path:
+    output = metadata_root(config) / "trials.csv"
+    write_csv_atomic(output, TRIAL_FIELDS, construct_trials(config, sampling_fps=4, ablation_only=False))
+    return output
 
 
-__all__ = ["TRIAL_FIELDS", "CONDITIONS", "PROMPT_VERSION", "assign_options", "build_trials", "freeze_trials"]
+def load_main_trials(config: Mapping[str, Any]) -> list[dict[str, str]]:
+    rows = read_csv_rows(metadata_root(config) / "trials.csv", TRIAL_FIELDS)
+    expected = len(load_targets(config)) * len(CONDITIONS)
+    if len(rows) != expected:
+        raise TCEError(f"Expected {expected} main trials, found {len(rows)}")
+    return rows
