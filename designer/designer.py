@@ -33,7 +33,7 @@ FIGURE_HEIGHT_IN = 3.62
 
 # A non-graphic, previously used canonical TCE example.  This target is pinned
 # for reproducibility and is not selected according to model correctness/gain.
-DEFAULT_EXAMPLE_TARGET_ID = "tgt_e298f5db537e"
+DEFAULT_EXAMPLE_TARGET_ID = "tgt_e0c8d9a1a467"
 
 
 def _method_contract(config: Mapping[str, Any]) -> dict[str, Any]:
