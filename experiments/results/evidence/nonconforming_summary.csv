@@ -1,0 +1,10 @@
+model,condition,n_trials,nonconforming,rate
+internvl35,ITE,469,0,0
+internvl35,CTX1,469,0,0
+internvl35,CTX2,469,0,0
+internvl35,CTX3,469,0,0
+qwen3,ITE,469,8,0.017058
+qwen3,CTX1,469,4,0.008529
+qwen3,CTX2,469,3,0.006397
+qwen3,CTX3,469,4,0.008529
+ALL,ALL,3752,19,0.005064

@@ -55,7 +55,7 @@ The completed experiment contains 469 retained targets, four paired conditions, 
 
 **Answer to RQ1.** Yes. Both evaluator families improve when immediate same-video temporal context is added to the isolated target. InternVL3.5 rises from 67.38% at ITE to 70.58% at CTX1 and reaches 71.86% at CTX3, an overall CTX3−ITE gain of +4.48 percentage points (95% BCa CI: +0.64 to +8.74 pp). Qwen3-VL rises from 66.10% at ITE to 69.08% at CTX1, a +2.99-point immediate-context gain (95% BCa CI: +0.43 to +5.54 pp), and reaches 69.51% at CTX2.
 
-**Answer to RQ2.** The largest marginal improvement for both evaluators occurs when the immediate ±1-second temporal neighborhood is first introduced. InternVL3.5 then improves progressively from CTX1 to CTX2 to CTX3, while Qwen3-VL enters a higher-performance plateau after the first increment and peaks at CTX2. Within the evaluated ±3-second horizon, immediate local temporal context is therefore the highest-value context region, with wider context providing model-dependent refinement.
+**Answer to RQ2.** For both evaluators, the largest observed marginal change occurs when the first ±1-second temporal neighborhood is introduced. The subsequent CTX2−CTX1 and CTX3−CTX2 increments are small and their 95% BCa intervals include zero. Within this dataset, the evidence therefore supports an early context gain followed by little measurable incremental change across the remaining evaluated horizon. The design does not determine whether this pattern is a property of the VLMs, the distribution of informative cues in UCA/UCF-Crime, target duration, annotation-boundary uncertainty, or the coupled increase in frame count under fixed 4 fps sampling.
 
 The research-facing interpretation is effect-size based: point estimates, paired BCa intervals, and cross-model patterns are reported directly rather than converted into binary significance labels.
 
@@ -289,6 +289,8 @@ The final 469 answer sets contain:
 0 rejected
 ```
 
+A single researcher served as the sole human reviewer for all 469 target and answer-set validations. The reviewer checked visual suitability, consistency with the retained UCA annotation, and whether both alternatives remained plausible but visibly incorrect. The UCA annotation, rather than the reviewer, defines the correct answer.
+
 Because human edits are part of the final scientific input, exact regeneration of the approved answer sets from the generator alone is neither required nor expected.
 
 ## 9.5 Option-order control
@@ -393,7 +395,7 @@ Runtime failures are not silently treated as ordinary incorrect predictions; the
 
 # 14. Statistical Analysis
 
-The analysis is performed separately for Qwen and InternVL using an estimation-first paired framework. The research-facing inferential summaries are point estimates and 95% bias-corrected and accelerated (BCa) bootstrap confidence intervals; the active study does not use null-hypothesis significance tests, p-value thresholds, or multiplicity-adjusted significance labels.
+The analysis is performed separately for Qwen and InternVL using an estimation-first paired framework. The research-facing inferential summaries are point estimates and 95% bias-corrected and accelerated (BCa) bootstrap confidence intervals. These intervals are unadjusted for multiplicity; the active study does not use null-hypothesis significance tests, p-value thresholds, or multiplicity-adjusted significance labels.
 
 ## 14.1 Primary estimands
 
@@ -403,7 +405,7 @@ The primary outcome is condition accuracy for each of the four repeated conditio
 ITE, CTX1, CTX2, CTX3
 ```
 
-The four pre-specified paired accuracy differences are:
+The four paired accuracy differences are:
 
 ```text
 CTX1 - ITE
@@ -436,7 +438,7 @@ Report the point estimate together with its 95% BCa interval. Do not convert int
 
 ## 14.4 Secondary summaries
 
-Category-level descriptive summaries may be reported if useful, but they are secondary and should not replace the pre-specified paired estimation analysis.
+Category-level and duration-stratified descriptive summaries may be reported if useful, but they are secondary and should not replace the main paired estimation analysis.
 
 # 15. Interpretation Rules
 
@@ -445,8 +447,8 @@ Results should be phrased as evidence about model performance under controlled v
 Appropriate language includes:
 
 - “accuracy increased when 1 second of bidirectional context was added”;
-- “performance plateaued after CTX1”;
-- “the two evaluator families showed different responses to longer context”;
+- “the largest observed gain occurred when the first ±1 s of context was introduced”;
+- “subsequent increments were small relative to their uncertainty”;
 - “CTX3 improved accuracy relative to ITE for this benchmark.”
 
 Avoid claims that the experiment establishes:
@@ -466,7 +468,7 @@ The central strengths are:
 3. **Same-video continuity.** Context is natural adjacent footage rather than donor or synthetic context.
 4. **Fixed answer-side variables.** Option text, order, correct answer, and prompt remain unchanged across conditions.
 5. **Canonical model-independent frames.** The same selected native frames are presented to both evaluator families.
-6. **Pre-specified paired estimation.** Planned target-level contrasts and BCa confidence intervals preserve the repeated-measures structure and quantify effect magnitude directly.
+6. **Paired estimation.** Target-level contrasts and BCa confidence intervals preserve the repeated-measures structure and quantify effect magnitude directly.
 
 # 17. Bidirectional-Context Limitation
 
@@ -518,9 +520,9 @@ Only two evaluator families are included.
 
 As with contemporary foundation models generally, complete provenance of all pretraining data may be unavailable, limiting claims about possible overlap with benchmark content.
 
-## Distractor construction
+## Distractor construction and review
 
-The final alternatives are human-reviewed, but the multiple-choice formulation remains partly dependent on the quality and difficulty of those alternatives.
+The final alternatives are human-reviewed, but the multiple-choice formulation remains partly dependent on the quality and difficulty of those alternatives. Because one researcher conducted the final validation, inter-rater agreement cannot be assessed; future replication should include multiple independent reviewers.
 
 ## Operational interpretation
 

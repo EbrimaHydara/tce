@@ -1,0 +1,7 @@
+model,comparison,n_targets,difference,ci_lower,ci_upper,ci_method
+internvl35,(CTX2-CTX1)-(CTX1-ITE),469,-0.025586,-0.070362,0.01919,BCa
+internvl35,(CTX3-CTX2)-(CTX1-ITE),469,-0.025586,-0.070362,0.01919,BCa
+internvl35,mean_later_increment-(CTX1-ITE),469,-0.025586,-0.067164,0.012793,BCa
+qwen3,(CTX2-CTX1)-(CTX1-ITE),469,-0.025586,-0.063966,0.017058,BCa
+qwen3,(CTX3-CTX2)-(CTX1-ITE),469,-0.034115,-0.06823,0,BCa
+qwen3,mean_later_increment-(CTX1-ITE),469,-0.029851,-0.0629,0.004264,BCa

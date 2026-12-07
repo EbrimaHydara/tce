@@ -524,7 +524,7 @@ CTX2
 CTX3
 ```
 
-and the four pre-specified paired accuracy differences:
+and the four paired accuracy differences:
 
 ```text
 CTX1_vs_ITE
@@ -533,7 +533,7 @@ CTX3_vs_CTX2
 CTX3_vs_ITE
 ```
 
-Each contrast also retains descriptive `gain` and `loss` counts for incorrect→correct and correct→incorrect target transitions. No null-hypothesis significance test, p-value, multiplicity correction, or binary significance field belongs to the active analysis outputs.
+Each contrast also retains descriptive `gain` and `loss` counts for incorrect→correct and correct→incorrect target transitions. No null-hypothesis significance test, p-value, multiplicity correction, or binary significance field belongs to the active analysis outputs. Reported 95% BCa intervals are unadjusted for multiplicity.
 
 ## 21.2 BCa bootstrap intervals
 
@@ -549,6 +549,16 @@ seed: 42
 ```
 
 The complete four-condition vector for one target must remain intact within every bootstrap draw. The same target-level resample indices are applied to all four condition columns.
+
+## 21.3 Reproducibility evidence command
+
+Public command:
+
+```bash
+tce experiments evidence
+```
+
+This is a post-hoc reporting command over finalized V1 metadata and `scores.csv`; it does not load evaluator checkpoints or run inference. It generates duration/frame-count stratification, ITE→CTX1 discordant-pair counts, exact nonconforming-response counts, exploratory increment contrasts, deterministic qualitative-inspection candidates, and manuscript Figure 2. Figure 2 is emitted as PDF and 300-dpi PNG at 3.45 inches wide, below the 3.5-inch single-column limit.
 
 For each scalar statistic, BCa uses:
 

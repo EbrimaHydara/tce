@@ -248,11 +248,11 @@ tce experiments report
 The paired analysis is performed separately for each evaluator using an estimation-first framework and reports:
 
 - accuracy for `ITE`, `CTX1`, `CTX2`, and `CTX3`;
-- the four pre-specified paired accuracy differences `CTX1−ITE`, `CTX2−CTX1`, `CTX3−CTX2`, and `CTX3−ITE`;
+- the four paired accuracy differences `CTX1−ITE`, `CTX2−CTX1`, `CTX3−CTX2`, and `CTX3−ITE`;
 - descriptive incorrect→correct (`gain`) and correct→incorrect (`loss`) transition counts for each contrast;
 - 10,000-resample 95% bias-corrected and accelerated (BCa) bootstrap confidence intervals with seed 42, resampling at the retained source-video/target level while preserving each target's complete four-condition vector.
 
-The active analysis does not use null-hypothesis significance tests, p-value thresholds, or multiplicity-adjusted significance labels. Point estimates and paired BCa intervals are the research-facing inferential summaries.
+The active analysis does not use null-hypothesis significance tests, p-value thresholds, or multiplicity-adjusted significance labels. The reported 95% BCa intervals are unadjusted for multiplicity. Point estimates and paired BCa intervals are the research-facing inferential summaries.
 
 Generated result files include:
 
@@ -265,6 +265,29 @@ experiments/results/pairwise_summary.csv
 experiments/results/main_results.md
 experiments/results/report.md
 ```
+
+### V1 reproducibility evidence
+
+Generate the manuscript-revision evidence package directly from the finalized V1 scores and metadata:
+
+```bash
+tce experiments evidence
+```
+
+This command does **not** invoke either evaluator. It produces:
+
+```text
+experiments/results/evidence/duration_stratified.csv
+experiments/results/evidence/discordant_pairs.csv
+experiments/results/evidence/nonconforming_summary.csv
+experiments/results/evidence/increment_contrasts.csv
+experiments/results/evidence/qualitative_candidates.csv
+experiments/results/evidence/evidence_report.md
+experiments/results/figures/fig_accuracy.pdf
+experiments/results/figures/fig_accuracy.png
+```
+
+The duration analysis uses the exploratory `<=2.0 s` versus `>2.0 s` split requested for manuscript robustness checks. Figure 2 is generated from `condition_summary.csv` at **3.45 inches wide**, safely within the 3.5-inch IEEE single-column limit, with a vector PDF and 300-dpi PNG.
 
 Finalized full-run result artifacts are versionable scientific outputs and are intended to be tracked so the repository state preserves the exact analysis associated with the study.
 

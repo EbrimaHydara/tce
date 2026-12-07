@@ -71,6 +71,10 @@ models:
       frame_size: 448
       max_patches_per_frame: 1
 
+human_review:
+  reviewer_count: 1
+  reviewer_role: researcher
+
 inference:
   deterministic: true
   do_sample: false

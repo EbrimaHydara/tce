@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from data.processes.common import CONDITIONS, load_config
+from experiments.evidence import generate_evidence
 from experiments.reporting import generate_report
 from experiments.runner import feasibility_target, representative_target, run_trials, select_trials
 from experiments.scoring import score_results
@@ -61,6 +62,11 @@ def _report(args):
     return 0
 
 
+def _evidence(args):
+    generate_evidence(load_config(args.config))
+    return 0
+
+
 def register_parser(subparsers):
     p = subparsers.add_parser("experiments", help="Run deterministic VLM evaluation and paired analysis.")
     sp = p.add_subparsers(dest="experiments_command")
@@ -89,7 +95,7 @@ def register_parser(subparsers):
     f.add_argument("--config", default="configs/tce.yaml")
     f.set_defaults(_handler=_feasibility)
 
-    for name, handler in (("score", _score), ("statistics", _statistics), ("report", _report)):
+    for name, handler in (("score", _score), ("statistics", _statistics), ("report", _report), ("evidence", _evidence)):
         q = sp.add_parser(name)
         q.add_argument("--config", default="configs/tce.yaml")
         q.set_defaults(_handler=handler)

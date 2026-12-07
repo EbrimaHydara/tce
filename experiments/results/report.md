@@ -2,7 +2,7 @@
 
 TCE evaluates the same human-grounded target event as continuous same-video bidirectional context expands from ITE to CTX1, CTX2, and CTX3. All trials use the canonical 4 fps global-grid samples.
 
-The primary analysis is estimation-focused: condition accuracies and pre-specified paired accuracy differences are reported with target-level bias-corrected and accelerated (BCa) bootstrap confidence intervals. No null-hypothesis significance tests or multiplicity-adjusted p-values are used in the active analysis.
+The primary analysis is estimation-focused: condition accuracies and four paired accuracy differences are reported with target-level bias-corrected and accelerated (BCa) bootstrap confidence intervals. The reported 95% BCa intervals are unadjusted for multiplicity; no null-hypothesis significance tests or multiplicity-adjusted p-values are used in the active analysis.
 
 Bootstrap specification: 10,000 paired resamples, 95% BCa intervals, resampling unit = retained source-video target, seed = 42.
 
@@ -17,7 +17,7 @@ Bootstrap specification: 10,000 paired resamples, 95% BCa intervals, resampling 
 | CTX2 | 71.22% | [66.95%, 75.27%] | 469 / 469 |
 | CTX3 | 71.86% | [67.59%, 75.91%] | 469 / 469 |
 
-| Planned contrast | Accuracy difference | 95% BCa CI | Gain | Loss |
+| Paired contrast | Accuracy difference | 95% BCa CI | Gain | Loss |
 |---|---:|---:|---:|---:|
 | CTX1_vs_ITE | +3.20 pp | [+0.21, +6.61] pp | 38 | 23 |
 | CTX2_vs_CTX1 | +0.64 pp | [-1.92, +3.41] pp | 22 | 19 |
@@ -33,7 +33,7 @@ Bootstrap specification: 10,000 paired resamples, 95% BCa intervals, resampling 
 | CTX2 | 69.51% | [65.03%, 73.56%] | 466 / 469 |
 | CTX3 | 69.08% | [64.61%, 73.13%] | 465 / 469 |
 
-| Planned contrast | Accuracy difference | 95% BCa CI | Gain | Loss |
+| Paired contrast | Accuracy difference | 95% BCa CI | Gain | Loss |
 |---|---:|---:|---:|---:|
 | CTX1_vs_ITE | +2.99 pp | [+0.43, +5.54] pp | 27 | 13 |
 | CTX2_vs_CTX1 | +0.43 pp | [-1.92, +2.77] pp | 17 | 15 |
@@ -48,7 +48,7 @@ Yes. Both evaluator families improve when immediate same-video temporal context 
 
 **RQ2 — How does performance change as the bidirectional temporal horizon expands from 1 to 2 to 3 seconds on each side?**
 
-The largest marginal increase for both evaluators occurs when the immediate ±1-second temporal neighborhood is introduced. InternVL3.5 then improves progressively through CTX3, whereas Qwen3-VL enters a higher-performance plateau after the first context increment. The result identifies immediate local context as the highest-value region within the evaluated temporal horizon, with additional context producing model-dependent refinement.
+A gain is observed when the first ±1-second temporal neighborhood is introduced for both evaluators, while subsequent one-second increments are small and their 95% BCa intervals include zero. Within this dataset, the results therefore show an early context gain followed by little measurable incremental change. The design cannot separate whether that pattern reflects the evaluator models, the distribution of informative cues in the dataset, target duration, annotation-boundary uncertainty, or the coupled increase in frame count.
 
 ## Interpretation boundary
 

@@ -1,0 +1,3 @@
+model,comparison,n_targets,gain,loss,net_gain,delta_accuracy
+internvl35,CTX1_vs_ITE,469,38,23,15,0.031983
+qwen3,CTX1_vs_ITE,469,27,13,14,0.029851

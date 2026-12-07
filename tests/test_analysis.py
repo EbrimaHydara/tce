@@ -44,3 +44,35 @@ def test_bca_interval_known_fixture_and_degenerate_case():
     constant = np.ones(8, dtype=float)
     constant_boot = np.ones(100, dtype=float)
     assert bca_interval(constant, constant_boot, confidence=0.95) == (1.0, 1.0)
+
+
+def test_v1_evidence_outputs_and_single_column_figure():
+    import csv
+    from pathlib import Path
+
+    from PIL import Image
+
+    from data.processes.common import load_config
+    from experiments.evidence import generate_evidence
+    from experiments.figures import FIGURE2_WIDTH_IN
+
+    cfg = load_config("configs/tce.yaml")
+    outputs = generate_evidence(cfg)
+
+    assert FIGURE2_WIDTH_IN <= 3.5
+
+    with Path(outputs["nonconforming_summary"]).open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    total = next(row for row in rows if row["model"] == "ALL" and row["condition"] == "ALL")
+    assert total["n_trials"] == "3752"
+    assert total["nonconforming"] == "19"
+
+    with Path(outputs["duration_stratified"]).open(newline="", encoding="utf-8") as handle:
+        duration = list(csv.DictReader(handle))
+    assert {row["duration_group"] for row in duration} == {"<=2.0s", ">2.0s"}
+    assert {row["n_targets"] for row in duration if row["duration_group"] == "<=2.0s"} == {"79"}
+    assert {row["n_targets"] for row in duration if row["duration_group"] == ">2.0s"} == {"390"}
+
+    image = Image.open(outputs["figure_png"])
+    width_in = image.width / float(image.info["dpi"][0])
+    assert width_in <= 3.5 + 1e-3
