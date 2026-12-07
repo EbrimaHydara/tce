@@ -226,10 +226,10 @@ def _draw_frame(c, frame: Any, x: float, y: float, w: float, h: float, *, border
 
 
 def _draw_top_filmstrip(c, frames: Sequence[Any], *, x: float, y: float, w: float, h: float, colors: Mapping[str, Any]) -> None:
-    labels = ("[-3,-2) s", "[-2,-1) s", "[-1,0) s", "ITE", "[0,+1) s", "[+1,+2) s", "[+2,+3) s")
+    labels = ("-3 s", "-2 s", "-1 s", "Target Event\n(0 s)", "+1 s", "+2 s", "+3 s")
     gap = 2.5
     tile_w = (w - gap * 6) / 7.0
-    label_h = 10.5
+    label_h = 16.0
     image_h = h - label_h
     for i, (frame, label) in enumerate(zip(frames, labels)):
         tx = x + i * (tile_w + gap)
@@ -247,11 +247,16 @@ def _draw_top_filmstrip(c, frames: Sequence[Any], *, x: float, y: float, w: floa
         c.setFillColor(colors["target_pale"] if target else colors["panel"])
         c.setStrokeColor(colors["target"] if target else colors["line"])
         c.setLineWidth(0.7)
-        c.rect(tx, y + image_h, tile_w, label_h, fill=1, stroke=1)
+        c.roundRect(tx, y + image_h, tile_w, label_h, 2.5, fill=1, stroke=1)
         c.setFillColor(colors["ink"])
-        c.setFont("Helvetica-Bold" if target else "Helvetica", 6.3)
-        c.drawCentredString(tx + tile_w / 2, y + image_h + 3.0, label)
-
+        if target:
+            c.setFont("Helvetica-Bold", 5.8)
+            first, second = label.split("\n", 1)
+            c.drawCentredString(tx + tile_w / 2, y + image_h + 9.1, first)
+            c.drawCentredString(tx + tile_w / 2, y + image_h + 3.0, second)
+        else:
+            c.setFont("Helvetica-Bold", 6.5)
+            c.drawCentredString(tx + tile_w / 2, y + image_h + 5.1, label)
 
 def _draw_mini_sequence(
     c,
@@ -291,9 +296,9 @@ def _draw_conditions(c, frames: Sequence[Any], *, x: float, y: float, w: float, 
     body_h = h - header_h - 3.0
     rows = [
         ("ITE", "isolated target", [3], colors["ite"]),
-        ("CTX1", "+/-1 s", [2, 3, 4], colors["ctx1"]),
-        ("CTX2", "+/-2 s", [1, 2, 3, 4, 5], colors["ctx2"]),
-        ("CTX3", "+/-3 s", [0, 1, 2, 3, 4, 5, 6], colors["ctx3"]),
+        ("CTX1", "±1 s", [2, 3, 4], colors["ctx1"]),
+        ("CTX2", "±2 s", [1, 2, 3, 4, 5], colors["ctx2"]),
+        ("CTX3", "±3 s", [0, 1, 2, 3, 4, 5, 6], colors["ctx3"]),
     ]
     gap = 2.5
     row_h = (body_h - gap * 3) / 4.0
@@ -312,18 +317,28 @@ def _draw_conditions(c, frames: Sequence[Any], *, x: float, y: float, w: float, 
         _draw_mini_sequence(c, frames, indices, x=strip_x, y=ry + 3.5, w=w - 55, h=row_h - 7.0, colors=colors)
 
 
-def _wrap_option(text: str, width: int = 30, max_lines: int = 3) -> list[str]:
-    lines = textwrap.wrap(" ".join(text.split()), width=width, break_long_words=False, break_on_hyphens=False)
-    if len(lines) <= max_lines:
-        return lines
-    kept = lines[:max_lines]
-    kept[-1] = textwrap.shorten(kept[-1] + " " + " ".join(lines[max_lines:]), width=width, placeholder="...")
-    return kept
+def _wrap_option(text: str, width: int = 26, max_lines: int = 3) -> list[str]:
+    normalized = " ".join(text.split())
+    return textwrap.wrap(normalized, width=width, break_long_words=False, break_on_hyphens=False)[:max_lines]
 
+def _display_option_text(text: str) -> str:
+    normalized = " ".join(text.split()).strip()
+    if not normalized:
+        return normalized
+    replacements = {
+        "dismounted from the scooter": "got off the scooter",
+        "moved to the driving seat": "took the driver's seat",
+        "took over the driver's seat": "took the driver's seat",
+    }
+    for src, dst in replacements.items():
+        normalized = normalized.replace(src, dst)
+    if normalized and normalized[-1] not in ".!?":
+        normalized += "."
+    return normalized
 
 def _draw_task(c, trial: Mapping[str, str], *, x: float, y: float, w: float, h: float, colors: Mapping[str, Any]) -> None:
     header_h = 17.0
-    _draw_panel_header(c, x, y + h - header_h, w, header_h, "Task (Identical Across Conditions)", colors["navy"], colors["white"])
+    _draw_panel_header(c, x, y + h - header_h, w, header_h, "Task (Identical Across All Conditions)", colors["navy"], colors["white"])
     c.setFillColor(colors["panel"])
     c.setStrokeColor(colors["line"])
     c.roundRect(x, y, w, h - header_h - 2, 4, fill=1, stroke=1)
@@ -331,16 +346,14 @@ def _draw_task(c, trial: Mapping[str, str], *, x: float, y: float, w: float, h: 
     c.setFillColor(colors["ink"])
     c.setFont("Helvetica-Bold", 6.8)
     question = "Which option most accurately describes the TARGET event?"
-    q_lines = textwrap.wrap(question, width=39)
-    qy = y + h - header_h - 13
+    q_lines = textwrap.wrap(question, width=28)
+    qy = y + h - header_h - 12.5
     for line in q_lines[:2]:
         c.drawString(x + 7, qy, line)
-        qy -= 7.4
+        qy -= 8.2
 
-    c.setStrokeColor(colors["line"])
-    c.line(x + 6, qy - 1.5, x + w - 6, qy - 1.5)
-    oy = qy - 9.5
-    option_values = (("A", trial["option_a"]), ("B", trial["option_b"]), ("C", trial["option_c"]))
+    oy = qy - 6.5
+    option_values = (("A", _display_option_text(trial["option_a"])), ("B", _display_option_text(trial["option_b"])), ("C", _display_option_text(trial["option_c"])))
     for label, text in option_values:
         c.setFillColor(colors["white"])
         c.setStrokeColor(colors["navy"])
@@ -348,27 +361,18 @@ def _draw_task(c, trial: Mapping[str, str], *, x: float, y: float, w: float, h: 
         c.setFillColor(colors["ink"])
         c.setFont("Helvetica-Bold", 6.9)
         c.drawCentredString(x + 13, oy - 0.3, label)
-        c.setFont("Helvetica", 5.55)
-        lines = _wrap_option(text, width=31, max_lines=2)
-        ty = oy + 4.0
+        c.setFont("Helvetica", 5.35)
+        lines = _wrap_option(text, width=26, max_lines=3)
+        ty = oy + 5.0
         for line in lines:
             c.drawString(x + 23, ty, line)
-            ty -= 6.4
-        oy -= 24.5
-
-    c.setFillColor(colors["muted"])
-    c.setFont("Helvetica-Oblique", 5.2)
-    c.drawString(x + 7, y + 5.2, "Same question and A/B/C order throughout.")
-
+            ty -= 5.8
+        oy -= 23.5
 
 def _draw_arrow(c, x1: float, y1: float, x2: float, y2: float, *, color) -> None:
     c.setStrokeColor(color)
-    c.setFillColor(color)
     c.setLineWidth(1.4)
-    c.line(x1, y1, x2 - 5, y2)
-    c.line(x2 - 5, y2, x2 - 10, y2 + 3.5)
-    c.line(x2 - 5, y2, x2 - 10, y2 - 3.5)
-
+    c.line(x1, y1, x2, y2)
 
 def _draw_models(c, *, x: float, y: float, w: float, h: float, colors: Mapping[str, Any]) -> None:
     header_h = 17.0
@@ -378,7 +382,7 @@ def _draw_models(c, *, x: float, y: float, w: float, h: float, colors: Mapping[s
     c.roundRect(x, y, w, h - header_h - 2, 4, fill=1, stroke=1)
 
     box_h = 25.0
-    for i, (name, sub) in enumerate((("InternVL3.5-8B", "OpenGVLab"), ("Qwen3-VL-4B", "Qwen"))):
+    for i, name in enumerate(("InternVL3.5-8B", "Qwen3-VL-4B")):
         by = y + h - header_h - 31 - i * 31
         c.setFillColor(colors["white"])
         c.setStrokeColor(colors["navy"])
@@ -387,10 +391,7 @@ def _draw_models(c, *, x: float, y: float, w: float, h: float, colors: Mapping[s
         c.setFillColor(colors["ink"])
         size = _fit_text(c, name, font="Helvetica-Bold", max_size=7.0, min_size=5.8, max_width=w - 22)
         c.setFont("Helvetica-Bold", size)
-        c.drawCentredString(x + w / 2, by + 13.2, name)
-        c.setFont("Helvetica", 5.4)
-        c.setFillColor(colors["muted"])
-        c.drawCentredString(x + w / 2, by + 5.2, sub)
+        c.drawCentredString(x + w / 2, by + 9.4, name)
 
     result_y = y + 6
     c.setFillColor(colors["result"])
@@ -402,7 +403,6 @@ def _draw_models(c, *, x: float, y: float, w: float, h: float, colors: Mapping[s
     c.drawCentredString(x + w / 2, result_y + 12.0, "Event-profile judgment")
     c.setFont("Helvetica-Bold", 7.4)
     c.drawCentredString(x + w / 2, result_y + 4.2, "A / B / C")
-
 
 def _draw_footer(c, *, x: float, y: float, w: float, h: float, method: Mapping[str, Any], colors: Mapping[str, Any]) -> None:
     c.setFillColor(colors["footer"])
@@ -487,7 +487,7 @@ def build_tce_method_diagram(
     banner_y = page_height - margin - banner_h
     c.setFillColor(colors["navy"])
     c.roundRect(margin, banner_y, inner_w, banner_h, 5, fill=1, stroke=0)
-    title = "TCE Protocol: Same Target Event with Progressively Wider Same-Video Temporal Context"
+    title = "TCE Protocol: Progressive Same-Video Temporal Context"
     size = _fit_text(c, title, font="Helvetica-Bold", max_size=9.3, min_size=7.8, max_width=inner_w - 16)
     c.setFillColor(colors["white"])
     c.setFont("Helvetica-Bold", size)
@@ -497,13 +497,10 @@ def build_tce_method_diagram(
     film_h = 59.5
     film_y = banner_y - 4.5 - film_h
     _draw_top_filmstrip(c, frames, x=margin, y=film_y, w=inner_w, h=film_h, colors=colors)
-    c.setFillColor(colors["muted"])
-    c.setFont("Helvetica-Oblique", 5.4)
-    c.drawRightString(page_width - margin, film_y - 6.5, "Representative canonical frames; context bands are relative to target boundaries.")
 
     # Three-panel methodology flow.
-    middle_y = 39.0
-    middle_top = film_y - 13.0
+    middle_y = 9.5
+    middle_top = film_y - 10.0
     middle_h = middle_top - middle_y
     gap = 5.0
     left_w = 246.0
@@ -521,9 +518,6 @@ def build_tce_method_diagram(
     _draw_arrow(c, left_x + left_w + 0.5, flow_y, task_x - 0.5, flow_y, color=colors["navy"])
     _draw_arrow(c, task_x + task_w + 0.5, flow_y, model_x - 0.5, flow_y, color=colors["navy"])
 
-    footer_y = 6.5
-    footer_h = 27.0
-    _draw_footer(c, x=margin, y=footer_y, w=inner_w, h=footer_h, method=method, colors=colors)
 
     c.showPage()
     c.save()
