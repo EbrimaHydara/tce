@@ -225,38 +225,67 @@ def _draw_frame(c, frame: Any, x: float, y: float, w: float, h: float, *, border
     c.rect(x, y, w, h, fill=0, stroke=1)
 
 
-def _draw_top_filmstrip(c, frames: Sequence[Any], *, x: float, y: float, w: float, h: float, colors: Mapping[str, Any]) -> None:
-    labels = ("-3 s", "-2 s", "-1 s", "Target Event\n(0 s)", "+1 s", "+2 s", "+3 s")
-    gap = 2.5
-    tile_w = (w - gap * 6) / 7.0
-    label_h = 16.0
-    image_h = h - label_h
+def _draw_sprockets(c, x: float, y: float, w: float, *, count: int, colors: Mapping[str, Any]) -> None:
+    """Draw subtle film-strip perforations without implying extra sampled frames."""
+    hole_w = 4.0
+    hole_h = 3.0
+    gap = (w - count * hole_w) / max(1, count - 1)
+    c.setFillColor(colors["white"])
+    for i in range(count):
+        hx = x + i * (hole_w + gap)
+        c.roundRect(hx, y, hole_w, hole_h, 0.8, fill=1, stroke=0)
+
+
+def _draw_top_filmstrip(
+    c,
+    frames: Sequence[Any],
+    *,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    colors: Mapping[str, Any],
+) -> None:
+    """Draw the seven-frame real-video overview used by the publication figure."""
+    labels = ("-3 s", "-2 s", "-1 s", "Target Event", "+1 s", "+2 s", "+3 s")
+    outer_pad = 5.0
+    sprocket_h = 6.0
+    label_h = 14.0
+    gap = 2.4
+
+    c.setFillColor(colors["film"])
+    c.setStrokeColor(colors["film"])
+    c.roundRect(x, y, w, h, 4, fill=1, stroke=0)
+
+    _draw_sprockets(c, x + outer_pad, y + h - 5.0, w - 2 * outer_pad, count=28, colors=colors)
+    _draw_sprockets(c, x + outer_pad, y + 2.0, w - 2 * outer_pad, count=28, colors=colors)
+
+    image_y = y + sprocket_h
+    image_h = h - 2 * sprocket_h - label_h
+    tile_w = (w - 2 * outer_pad - gap * 6) / 7.0
+    label_y = image_y + image_h
+
     for i, (frame, label) in enumerate(zip(frames, labels)):
-        tx = x + i * (tile_w + gap)
+        tx = x + outer_pad + i * (tile_w + gap)
         target = i == 3
         _draw_frame(
             c,
             frame,
             tx,
-            y,
+            image_y,
             tile_w,
             image_h,
-            border=colors["target"] if target else colors["line"],
-            border_width=2.1 if target else 0.7,
+            border=colors["target"] if target else colors["film_line"],
+            border_width=2.2 if target else 0.5,
         )
-        c.setFillColor(colors["target_pale"] if target else colors["panel"])
-        c.setStrokeColor(colors["target"] if target else colors["line"])
-        c.setLineWidth(0.7)
-        c.roundRect(tx, y + image_h, tile_w, label_h, 2.5, fill=1, stroke=1)
+        c.setFillColor(colors["target_pale"] if target else colors["white"])
+        c.setStrokeColor(colors["target"] if target else colors["film_line"])
+        c.setLineWidth(0.65)
+        c.roundRect(tx, label_y + 1.0, tile_w, label_h - 1.5, 2.5, fill=1, stroke=1)
         c.setFillColor(colors["ink"])
-        if target:
-            c.setFont("Helvetica-Bold", 5.8)
-            first, second = label.split("\n", 1)
-            c.drawCentredString(tx + tile_w / 2, y + image_h + 9.1, first)
-            c.drawCentredString(tx + tile_w / 2, y + image_h + 3.0, second)
-        else:
-            c.setFont("Helvetica-Bold", 6.5)
-            c.drawCentredString(tx + tile_w / 2, y + image_h + 5.1, label)
+        c.setFont("Helvetica-Bold", 6.3 if target else 6.1)
+        c.drawCentredString(tx + tile_w / 2, label_y + 5.0, label)
+
 
 def _draw_mini_sequence(
     c,
@@ -271,10 +300,9 @@ def _draw_mini_sequence(
 ) -> None:
     n = len(indices)
     gap = 1.5
-    thumb_w = min(18.5, (w - gap * max(0, n - 1)) / max(1, n))
+    thumb_w = min(20.0, (w - gap * max(0, n - 1)) / max(1, n))
     total = n * thumb_w + max(0, n - 1) * gap
     sx = x + max(0.0, (w - total) / 2.0)
-    thumb_h = h
     for j, idx in enumerate(indices):
         target = idx == 3
         _draw_frame(
@@ -283,152 +311,229 @@ def _draw_mini_sequence(
             sx + j * (thumb_w + gap),
             y,
             thumb_w,
-            thumb_h,
+            h,
             border=colors["target"] if target else colors["line"],
-            border_width=1.7 if target else 0.45,
+            border_width=1.8 if target else 0.45,
         )
 
 
-def _draw_conditions(c, frames: Sequence[Any], *, x: float, y: float, w: float, h: float, colors: Mapping[str, Any]) -> None:
+def _draw_conditions(
+    c,
+    frames: Sequence[Any],
+    *,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    colors: Mapping[str, Any],
+) -> None:
     header_h = 17.0
-    _draw_panel_header(c, x, y + h - header_h, w, header_h, "Experimental Conditions (Temporal Context Expansion)", colors["navy"], colors["white"])
-    body_y = y
+    _draw_panel_header(
+        c,
+        x,
+        y + h - header_h,
+        w,
+        header_h,
+        "Experimental Conditions (Temporal Context Expansion)",
+        colors["navy"],
+        colors["white"],
+    )
     body_h = h - header_h - 3.0
     rows = [
-        ("ITE", "isolated target", [3], colors["ite"]),
+        ("ITE", "Isolated Target", [3], colors["ite"]),
         ("CTX1", "±1 s", [2, 3, 4], colors["ctx1"]),
         ("CTX2", "±2 s", [1, 2, 3, 4, 5], colors["ctx2"]),
         ("CTX3", "±3 s", [0, 1, 2, 3, 4, 5, 6], colors["ctx3"]),
     ]
-    gap = 2.5
+    gap = 2.8
     row_h = (body_h - gap * 3) / 4.0
-    for i, (condition, desc, indices, fill) in enumerate(rows):
-        ry = body_y + (3 - i) * (row_h + gap)
+    for i, (condition, subtitle, indices, fill) in enumerate(rows):
+        ry = y + (3 - i) * (row_h + gap)
         c.setFillColor(fill)
         c.setStrokeColor(colors["line"])
         c.setLineWidth(0.45)
-        c.roundRect(x + 1, ry, w - 2, row_h, 3, fill=1, stroke=1)
+        c.roundRect(x + 1, ry, w - 2, row_h, 4, fill=1, stroke=1)
+
+        label_w = 58.0
+        c.setFillColor(colors["condition_label"])
+        c.roundRect(x + 7, ry + 4, label_w, row_h - 8, 4, fill=1, stroke=0)
         c.setFillColor(colors["ink"])
-        c.setFont("Helvetica-Bold", 7.8)
-        c.drawCentredString(x + 24, ry + row_h / 2 + 1.3, condition)
-        c.setFont("Helvetica", 5.7)
-        c.drawCentredString(x + 24, ry + row_h / 2 - 6.2, desc)
-        strip_x = x + 50
-        _draw_mini_sequence(c, frames, indices, x=strip_x, y=ry + 3.5, w=w - 55, h=row_h - 7.0, colors=colors)
+        c.setFont("Helvetica-Bold", 8.2)
+        c.drawCentredString(x + 7 + label_w / 2, ry + row_h / 2 + 2.5, condition)
+        c.setFont("Helvetica", 5.8)
+        c.drawCentredString(x + 7 + label_w / 2, ry + row_h / 2 - 6.1, subtitle)
+
+        _draw_mini_sequence(
+            c,
+            frames,
+            indices,
+            x=x + 72,
+            y=ry + 4.0,
+            w=w - 79,
+            h=row_h - 8.0,
+            colors=colors,
+        )
 
 
-def _wrap_option(text: str, width: int = 26, max_lines: int = 3) -> list[str]:
-    normalized = " ".join(text.split())
-    return textwrap.wrap(normalized, width=width, break_long_words=False, break_on_hyphens=False)[:max_lines]
+def _wrap_to_width(c, text: str, *, font: str, size: float, max_width: float) -> list[str]:
+    """Wrap text by rendered width while preserving the exact underlying words."""
+    words = text.split()
+    if not words:
+        return [""]
+    lines: list[str] = []
+    current = words[0]
+    for word in words[1:]:
+        candidate = f"{current} {word}"
+        if c.stringWidth(candidate, font, size) <= max_width:
+            current = candidate
+        else:
+            lines.append(current)
+            current = word
+    lines.append(current)
+    return lines
 
-def _display_option_text(text: str) -> str:
-    normalized = " ".join(text.split()).strip()
-    if not normalized:
-        return normalized
-    replacements = {
-        "dismounted from the scooter": "got off the scooter",
-        "moved to the driving seat": "took the driver's seat",
-        "took over the driver's seat": "took the driver's seat",
-    }
-    for src, dst in replacements.items():
-        normalized = normalized.replace(src, dst)
-    if normalized and normalized[-1] not in ".!?":
-        normalized += "."
-    return normalized
 
-def _draw_task(c, trial: Mapping[str, str], *, x: float, y: float, w: float, h: float, colors: Mapping[str, Any]) -> None:
-    header_h = 17.0
-    _draw_panel_header(c, x, y + h - header_h, w, header_h, "Task (Identical Across All Conditions)", colors["navy"], colors["white"])
-    c.setFillColor(colors["panel"])
-    c.setStrokeColor(colors["line"])
-    c.roundRect(x, y, w, h - header_h - 2, 4, fill=1, stroke=1)
+def _option_lines(
+    c,
+    text: str,
+    *,
+    max_width: float,
+    max_lines: int = 2,
+    max_size: float = 5.7,
+    min_size: float = 4.6,
+) -> tuple[float, list[str]]:
+    """Find a font size that displays the exact option text without truncation."""
+    size = max_size
+    while size >= min_size:
+        lines = _wrap_to_width(c, text, font="Helvetica", size=size, max_width=max_width)
+        if len(lines) <= max_lines:
+            return size, lines
+        size -= 0.1
+    lines = _wrap_to_width(c, text, font="Helvetica", size=min_size, max_width=max_width)
+    if len(lines) > max_lines:
+        raise TCEError(f"Figure 1 option text cannot fit without truncation: {text!r}")
+    return min_size, lines
 
-    c.setFillColor(colors["ink"])
-    c.setFont("Helvetica-Bold", 6.8)
-    question = "Which option most accurately describes the TARGET event?"
-    q_lines = textwrap.wrap(question, width=28)
-    qy = y + h - header_h - 12.5
-    for line in q_lines[:2]:
-        c.drawString(x + 7, qy, line)
-        qy -= 8.2
 
-    oy = qy - 6.5
-    option_values = (("A", _display_option_text(trial["option_a"])), ("B", _display_option_text(trial["option_b"])), ("C", _display_option_text(trial["option_c"])))
-    for label, text in option_values:
-        c.setFillColor(colors["white"])
-        c.setStrokeColor(colors["navy"])
-        c.circle(x + 13, oy + 2.0, 6.1, fill=1, stroke=1)
-        c.setFillColor(colors["ink"])
-        c.setFont("Helvetica-Bold", 6.9)
-        c.drawCentredString(x + 13, oy - 0.3, label)
-        c.setFont("Helvetica", 5.35)
-        lines = _wrap_option(text, width=26, max_lines=3)
-        ty = oy + 5.0
-        for line in lines:
-            c.drawString(x + 23, ty, line)
-            ty -= 5.8
-        oy -= 23.5
-
-def _draw_arrow(c, x1: float, y1: float, x2: float, y2: float, *, color) -> None:
+def _draw_connector(c, x1: float, y1: float, x2: float, y2: float, *, color, width: float = 1.0) -> None:
     c.setStrokeColor(color)
-    c.setLineWidth(1.4)
+    c.setLineWidth(width)
     c.line(x1, y1, x2, y2)
 
-def _draw_models(c, *, x: float, y: float, w: float, h: float, colors: Mapping[str, Any]) -> None:
+
+def _draw_task_and_vlms(
+    c,
+    trial: Mapping[str, str],
+    *,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    colors: Mapping[str, Any],
+) -> None:
+    """Combined task/options/model panel from the redesigned Figure 1."""
     header_h = 17.0
-    _draw_panel_header(c, x, y + h - header_h, w, header_h, "Pretrained VLMs", colors["navy"], colors["white"])
+    _draw_panel_header(c, x, y + h - header_h, w, header_h, "Task and VLM Evaluation", colors["navy"], colors["white"])
+
+    body_h = h - header_h - 2.0
     c.setFillColor(colors["panel"])
     c.setStrokeColor(colors["line"])
-    c.roundRect(x, y, w, h - header_h - 2, 4, fill=1, stroke=1)
+    c.setLineWidth(0.55)
+    c.roundRect(x, y, w, body_h, 4, fill=1, stroke=1)
 
-    box_h = 25.0
-    for i, name in enumerate(("InternVL3.5-8B", "Qwen3-VL-4B")):
-        by = y + h - header_h - 31 - i * 31
+    inner_x = x + 7.0
+    inner_w = w - 14.0
+    top = y + body_h - 6.0
+
+    # Question callout.
+    question_h = 22.0
+    qy = top - question_h
+    c.setFillColor(colors["question"])
+    c.setStrokeColor(colors["question_line"])
+    c.roundRect(inner_x, qy, inner_w, question_h, 4, fill=1, stroke=1)
+    c.setFillColor(colors["navy"])
+    c.setFont("Helvetica-Bold", 6.8)
+    question = "Which option most accurately describes the TARGET event?"
+    q_lines = _wrap_to_width(c, question, font="Helvetica-Bold", size=6.8, max_width=inner_w - 12)
+    q_base = qy + question_h / 2 + (3.0 if len(q_lines) == 2 else -1.8)
+    for i, line in enumerate(q_lines):
+        c.drawCentredString(x + w / 2, q_base - i * 7.8, line)
+
+    # Exact repo options; no artificial rewriting, shortening, or ellipses.
+    option_h = 17.2
+    option_gap = 2.2
+    options_top = qy - 4.0
+    option_values = (("A", trial["option_a"]), ("B", trial["option_b"]), ("C", trial["option_c"]))
+    option_bottom = options_top
+    for i, (label, text) in enumerate(option_values):
+        oy = options_top - option_h - i * (option_h + option_gap)
+        option_bottom = oy
         c.setFillColor(colors["white"])
-        c.setStrokeColor(colors["navy"])
-        c.setLineWidth(0.7)
-        c.roundRect(x + 7, by, w - 14, box_h, 3, fill=1, stroke=1)
-        c.setFillColor(colors["ink"])
-        size = _fit_text(c, name, font="Helvetica-Bold", max_size=7.0, min_size=5.8, max_width=w - 22)
-        c.setFont("Helvetica-Bold", size)
-        c.drawCentredString(x + w / 2, by + 9.4, name)
+        c.setStrokeColor(colors["option_line"])
+        c.setLineWidth(0.55)
+        c.roundRect(inner_x, oy, inner_w, option_h, 4, fill=1, stroke=1)
 
-    result_y = y + 6
+        badge_x = inner_x + 11.5
+        c.setFillColor(colors["option_badge"])
+        c.setStrokeColor(colors["question_line"])
+        c.circle(badge_x, oy + option_h / 2, 5.5, fill=1, stroke=1)
+        c.setFillColor(colors["navy"])
+        c.setFont("Helvetica-Bold", 6.5)
+        c.drawCentredString(badge_x, oy + option_h / 2 - 2.1, label)
+
+        text_x = inner_x + 21.0
+        text_w = inner_w - 27.0
+        size, lines = _option_lines(c, text, max_width=text_w, max_lines=2, max_size=5.25, min_size=4.4)
+        c.setFillColor(colors["ink"])
+        c.setFont("Helvetica", size)
+        line_gap = size + 1.3
+        first_y = oy + option_h / 2 + (line_gap / 2 if len(lines) == 2 else -size * 0.34)
+        for j, line in enumerate(lines):
+            c.drawString(text_x, first_y - j * line_gap, line)
+
+    # Plain connector tree (no arrowheads): task -> two pretrained VLMs -> judgment.
+    tree_top = option_bottom - 3.0
+    model_h = 18.0
+    model_gap = 10.0
+    model_w = (inner_w - model_gap) / 2.0
+    model_y = y + 27.5
+    left_model_x = inner_x
+    right_model_x = left_model_x + model_w + model_gap
+
+    stem_x = x + w / 2
+    split_y = tree_top - 5.0
+    _draw_connector(c, stem_x, tree_top, stem_x, split_y, color=colors["connector"], width=0.9)
+    _draw_connector(c, left_model_x + model_w / 2, split_y, right_model_x + model_w / 2, split_y, color=colors["connector"], width=0.9)
+    _draw_connector(c, left_model_x + model_w / 2, split_y, left_model_x + model_w / 2, model_y + model_h, color=colors["connector"], width=0.9)
+    _draw_connector(c, right_model_x + model_w / 2, split_y, right_model_x + model_w / 2, model_y + model_h, color=colors["connector"], width=0.9)
+
+    for mx, name in ((left_model_x, "InternVL3.5-8B"), (right_model_x, "Qwen3-VL-4B")):
+        c.setFillColor(colors["model"])
+        c.setStrokeColor(colors["navy"])
+        c.setLineWidth(0.65)
+        c.roundRect(mx, model_y, model_w, model_h, 4, fill=1, stroke=1)
+        size = _fit_text(c, name, font="Helvetica-Bold", max_size=6.5, min_size=5.4, max_width=model_w - 8)
+        c.setFillColor(colors["ink"])
+        c.setFont("Helvetica-Bold", size)
+        c.drawCentredString(mx + model_w / 2, model_y + 6.1, name)
+
+    result_x = inner_x + 12.0
+    result_y = y + 4.5
+    result_w = inner_w - 24.0
+    result_h = 17.0
+    join_y = model_y - 6.0
+    _draw_connector(c, left_model_x + model_w / 2, model_y, left_model_x + model_w / 2, join_y, color=colors["connector"], width=0.9)
+    _draw_connector(c, right_model_x + model_w / 2, model_y, right_model_x + model_w / 2, join_y, color=colors["connector"], width=0.9)
+    _draw_connector(c, left_model_x + model_w / 2, join_y, right_model_x + model_w / 2, join_y, color=colors["connector"], width=0.9)
+    _draw_connector(c, stem_x, join_y, stem_x, result_y + result_h, color=colors["connector"], width=0.9)
+
     c.setFillColor(colors["result"])
     c.setStrokeColor(colors["result_line"])
     c.setLineWidth(0.8)
-    c.roundRect(x + 7, result_y, w - 14, 22, 3, fill=1, stroke=1)
-    c.setFillColor(colors["ink"])
-    c.setFont("Helvetica-Bold", 6.5)
-    c.drawCentredString(x + w / 2, result_y + 12.0, "Event-profile judgment")
-    c.setFont("Helvetica-Bold", 7.4)
-    c.drawCentredString(x + w / 2, result_y + 4.2, "A / B / C")
-
-def _draw_footer(c, *, x: float, y: float, w: float, h: float, method: Mapping[str, Any], colors: Mapping[str, Any]) -> None:
-    c.setFillColor(colors["footer"])
-    c.setStrokeColor(colors["line"])
-    c.setLineWidth(0.5)
-    c.roundRect(x, y, w, h, 4, fill=1, stroke=1)
+    c.roundRect(result_x, result_y, result_w, result_h, 4, fill=1, stroke=1)
     c.setFillColor(colors["navy"])
-    c.setFont("Helvetica-Bold", 6.3)
-    lead = "Controlled paired design:"
-    lead_x = x + 7
-    c.drawString(lead_x, y + h - 10.0, lead)
-    lead_w = c.stringWidth(lead, "Helvetica-Bold", 6.3)
-    c.setFillColor(colors["ink"])
-    c.setFont("Helvetica", 5.7)
-    c.drawString(
-        lead_x + lead_w + 4,
-        y + h - 10.0,
-        "target event, task, A/B/C options/order, evaluator checkpoint, and sampling rule are held fixed.",
-    )
-    c.setFillColor(colors["muted"])
-    c.setFont("Helvetica", 5.55)
-    c.drawString(
-        x + 7,
-        y + 6.0,
-        f"Only continuous same-video temporal horizon expands (ITE -> CTX1 -> CTX2 -> CTX3); {method['sampling_fps']} fps canonical sampling.",
-    )
+    c.setFont("Helvetica-Bold", 6.5)
+    c.drawCentredString(x + w / 2, result_y + 5.6, "Event-Profile Judgment (A / B / C)")
 
 
 def build_tce_method_diagram(
@@ -445,6 +550,8 @@ def build_tce_method_diagram(
     config = load_config(config_path)
     method = _method_contract(config)
     example = _load_example(config)
+    if example["target_id"] == DEFAULT_EXAMPLE_TARGET_ID and example["trial"].get("correct_option") != "A":
+        raise TCEError("Pinned Figure 1 Burglary example must retain repo option A as the correct human-grounded answer")
     selected_rows = _representative_sampling_rows(example)
     frames = _decode_frames(example["video_path"], selected_rows)
 
@@ -477,6 +584,15 @@ def build_tce_method_diagram(
         "result": HexColor("#FFF7DE"),
         "result_line": HexColor("#A88935"),
         "footer": HexColor("#EAF2FA"),
+        "film": HexColor("#171717"),
+        "film_line": HexColor("#D6DADF"),
+        "condition_label": HexColor("#DCEAF8"),
+        "question": HexColor("#E4F0FB"),
+        "question_line": HexColor("#9CB9D6"),
+        "option_line": HexColor("#C7CFD7"),
+        "option_badge": HexColor("#EAF3FB"),
+        "model": HexColor("#E4EFF9"),
+        "connector": HexColor("#6E747B"),
     }
 
     margin = 6.0
@@ -487,7 +603,7 @@ def build_tce_method_diagram(
     banner_y = page_height - margin - banner_h
     c.setFillColor(colors["navy"])
     c.roundRect(margin, banner_y, inner_w, banner_h, 5, fill=1, stroke=0)
-    title = "TCE Protocol: Progressive Same-Video Temporal Context"
+    title = "TCE Protocol: Progressive Video Temporal Context"
     size = _fit_text(c, title, font="Helvetica-Bold", max_size=9.3, min_size=7.8, max_width=inner_w - 16)
     c.setFillColor(colors["white"])
     c.setFont("Helvetica-Bold", size)
@@ -498,25 +614,18 @@ def build_tce_method_diagram(
     film_y = banner_y - 4.5 - film_h
     _draw_top_filmstrip(c, frames, x=margin, y=film_y, w=inner_w, h=film_h, colors=colors)
 
-    # Three-panel methodology flow.
+    # Two-panel methodology flow: temporal conditions + combined task/VLM evaluation.
     middle_y = 9.5
-    middle_top = film_y - 10.0
+    middle_top = film_y - 8.0
     middle_h = middle_top - middle_y
-    gap = 5.0
-    left_w = 246.0
-    task_w = 145.0
-    model_w = inner_w - left_w - task_w - 2 * gap
+    gap = 6.0
+    left_w = 259.0
+    right_w = inner_w - left_w - gap
     left_x = margin
-    task_x = left_x + left_w + gap
-    model_x = task_x + task_w + gap
+    right_x = left_x + left_w + gap
 
     _draw_conditions(c, frames, x=left_x, y=middle_y, w=left_w, h=middle_h, colors=colors)
-    _draw_task(c, example["trial"], x=task_x, y=middle_y, w=task_w, h=middle_h, colors=colors)
-    _draw_models(c, x=model_x, y=middle_y, w=model_w, h=middle_h, colors=colors)
-
-    flow_y = middle_y + middle_h * 0.54
-    _draw_arrow(c, left_x + left_w + 0.5, flow_y, task_x - 0.5, flow_y, color=colors["navy"])
-    _draw_arrow(c, task_x + task_w + 0.5, flow_y, model_x - 0.5, flow_y, color=colors["navy"])
+    _draw_task_and_vlms(c, example["trial"], x=right_x, y=middle_y, w=right_w, h=middle_h, colors=colors)
 
 
     c.showPage()
