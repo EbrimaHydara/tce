@@ -492,16 +492,16 @@ def _draw_task_and_vlms(
             c.drawString(text_x, first_y - j * line_gap, line)
 
     # Plain connector tree (no arrowheads): task -> two pretrained VLMs -> judgment.
-    tree_top = option_bottom - 3.0
+    tree_top = option_bottom
     model_h = 18.0
     model_gap = 10.0
     model_w = (inner_w - model_gap) / 2.0
-    model_y = y + 27.5
+    model_y = y + 18.5
     left_model_x = inner_x
     right_model_x = left_model_x + model_w + model_gap
 
     stem_x = x + w / 2
-    split_y = tree_top - 5.0
+    split_y = model_y + model_h + 5.0
     _draw_connector(c, stem_x, tree_top, stem_x, split_y, color=colors["connector"], width=0.9)
     _draw_connector(c, left_model_x + model_w / 2, split_y, right_model_x + model_w / 2, split_y, color=colors["connector"], width=0.9)
     _draw_connector(c, left_model_x + model_w / 2, split_y, left_model_x + model_w / 2, model_y + model_h, color=colors["connector"], width=0.9)
@@ -518,10 +518,10 @@ def _draw_task_and_vlms(
         c.drawCentredString(mx + model_w / 2, model_y + 6.1, name)
 
     result_x = inner_x + 12.0
-    result_y = y + 4.5
+    result_y = y + 1.5
     result_w = inner_w - 24.0
-    result_h = 17.0
-    join_y = model_y - 6.0
+    result_h = 14.0
+    join_y = result_y + result_h + 3.0
     _draw_connector(c, left_model_x + model_w / 2, model_y, left_model_x + model_w / 2, join_y, color=colors["connector"], width=0.9)
     _draw_connector(c, right_model_x + model_w / 2, model_y, right_model_x + model_w / 2, join_y, color=colors["connector"], width=0.9)
     _draw_connector(c, left_model_x + model_w / 2, join_y, right_model_x + model_w / 2, join_y, color=colors["connector"], width=0.9)
