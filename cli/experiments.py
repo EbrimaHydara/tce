@@ -9,6 +9,7 @@ from experiments.scoring import score_results
 from experiments.statistics import analyze_results
 from experiments.tables import generate_tables
 from models.registry import evaluator_names
+from . import experiment_controls
 
 
 def _models(name):
@@ -99,4 +100,5 @@ def register_parser(subparsers):
         q = sp.add_parser(name)
         q.add_argument("--config", default="configs/tce.yaml")
         q.set_defaults(_handler=handler)
+    experiment_controls.register_experiment_control_parsers(sp)
     return p

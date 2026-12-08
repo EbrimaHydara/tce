@@ -1,0 +1,113 @@
+{
+  "control": "ITE_FM",
+  "ci_method": "BCa",
+  "bootstrap": {
+    "resamples": 10000,
+    "confidence_level": 0.95,
+    "seed": 42,
+    "resampling_unit": "target/source_video",
+    "pairing": "paired target-level vectors"
+  },
+  "models": {
+    "qwen3": {
+      "n": 469,
+      "conditions": {
+        "ITE": {
+          "accuracy": 0.6609808102345416,
+          "ci_lower": 0.6162046908315565,
+          "ci_upper": 0.7014925373134329
+        },
+        "ITE_FM": {
+          "accuracy": 0.6801705756929638,
+          "ci_lower": 0.6353944562899787,
+          "ci_upper": 0.720682302771855
+        },
+        "CTX1": {
+          "accuracy": 0.6908315565031983,
+          "ci_lower": 0.6460554371002132,
+          "ci_upper": 0.7313432835820896
+        }
+      },
+      "comparisons": {
+        "ITE_FM_minus_ITE": {
+          "difference": 0.019189765458422176,
+          "ci_lower": -0.006396588486140725,
+          "ci_upper": 0.042643923240938165,
+          "wrong_to_right": 22,
+          "right_to_wrong": 13
+        },
+        "CTX1_minus_ITE_FM": {
+          "difference": 0.010660980810234541,
+          "ci_lower": -0.017057569296375266,
+          "ci_upper": 0.03837953091684435,
+          "wrong_to_right": 24,
+          "right_to_wrong": 19
+        }
+      },
+      "response_validity": {
+        "ITE": {
+          "valid": 461,
+          "nonconforming": 8
+        },
+        "ITE_FM": {
+          "valid": 462,
+          "nonconforming": 7
+        },
+        "CTX1": {
+          "valid": 465,
+          "nonconforming": 4
+        }
+      }
+    },
+    "internvl35": {
+      "n": 469,
+      "conditions": {
+        "ITE": {
+          "accuracy": 0.673773987206823,
+          "ci_lower": 0.6311300639658849,
+          "ci_upper": 0.7164179104477612
+        },
+        "ITE_FM": {
+          "accuracy": 0.6631130063965884,
+          "ci_lower": 0.6204690831556503,
+          "ci_upper": 0.7057569296375267
+        },
+        "CTX1": {
+          "accuracy": 0.7057569296375267,
+          "ci_lower": 0.6631130063965884,
+          "ci_upper": 0.746268656716418
+        }
+      },
+      "comparisons": {
+        "ITE_FM_minus_ITE": {
+          "difference": -0.010660980810234541,
+          "ci_lower": -0.04051172707889126,
+          "ci_upper": 0.019189765458422176,
+          "wrong_to_right": 24,
+          "right_to_wrong": 29
+        },
+        "CTX1_minus_ITE_FM": {
+          "difference": 0.042643923240938165,
+          "ci_lower": 0.008528784648187633,
+          "ci_upper": 0.07889125799573561,
+          "wrong_to_right": 47,
+          "right_to_wrong": 27
+        }
+      },
+      "response_validity": {
+        "ITE": {
+          "valid": 469,
+          "nonconforming": 0
+        },
+        "ITE_FM": {
+          "valid": 469,
+          "nonconforming": 0
+        },
+        "CTX1": {
+          "valid": 469,
+          "nonconforming": 0
+        }
+      }
+    }
+  }
+}
