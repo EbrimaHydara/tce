@@ -1,0 +1,7 @@
+model,comparison,n_targets,wrong_to_right,right_to_wrong,net,total_changed,discordant,exact_two_sided_p
+qwen3,ITE_to_CTX1,469,27,13,14,40,40,0.038477
+qwen3,CTX1_to_CTX2,469,17,15,2,32,32,0.86005
+qwen3,CTX2_to_CTX3,469,10,12,-2,22,22,0.831812
+internvl35,ITE_to_CTX1,469,38,23,15,61,61,0.072177
+internvl35,CTX1_to_CTX2,469,22,19,3,41,41,0.755229
+internvl35,CTX2_to_CTX3,469,23,20,3,43,43,0.760792

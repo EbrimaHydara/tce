@@ -1,0 +1,5 @@
+condition,mean_visible_duration_sec,previous_condition,absolute_expansion_sec,relative_expansion_percent
+ITE,2.915352,,0,0
+CTX1,4.915352,ITE,2,68.602355
+CTX2,6.915352,CTX1,2,40.688847
+CTX3,8.915352,CTX2,2,28.921161

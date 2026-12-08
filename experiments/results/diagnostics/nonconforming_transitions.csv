@@ -1,0 +1,2 @@
+model,comparison,n_targets,wrong_to_right,wrong_to_right_from_runtime_successful_nonconforming_start,start_conforming_n,start_conforming_accuracy,end_conforming_n,end_conforming_accuracy,main_scoring_rule
+qwen3,ITE_to_CTX1,469,27,3,461,0.672451,465,0.696774,nonconforming_successful_outputs_count_as_incorrect

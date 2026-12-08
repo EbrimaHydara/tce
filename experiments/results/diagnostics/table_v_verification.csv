@@ -1,0 +1,5 @@
+model,duration_group,n_targets,existing_delta_ci_lower,existing_delta_ci_upper,recomputed_delta_ci_lower,recomputed_delta_ci_upper,lower_matches_evidence,upper_matches_evidence,matches_evidence
+internvl35,<=2.0s,79,-0.050633,0.139241,-0.050633,0.139241,true,true,true
+qwen3,<=2.0s,79,-0.088608,0.063291,-0.088608,0.063291,true,true,true
+internvl35,>2.0s,390,-0.002564,0.066667,-0.002564,0.066667,true,true,true
+qwen3,>2.0s,390,0.012821,0.06842,0.012821,0.06842,true,true,true
