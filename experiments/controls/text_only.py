@@ -334,6 +334,8 @@ def analyze_text_only(config: Mapping[str, Any], *, require_all: bool = True) ->
         "| Model | Text-only accuracy (95% BCa CI) | ITE accuracy | ITE-text-only (95% BCa CI) |",
         "|---|---:|---:|---:|",
     ]
+    table_rows: list[str] = []
+    note_lines: list[str] = []
     for model in complete:
         text = np.asarray([int(text_lookup[(model, tid)]["correct"]) for tid in target_ids], dtype=float)
         ite = np.asarray([int(main_lookup[(model, tid, "ITE")]["correct"]) for tid in target_ids], dtype=float)
@@ -355,15 +357,17 @@ def analyze_text_only(config: Mapping[str, Any], *, require_all: bool = True) ->
                 "wrong_to_right": wr, "right_to_wrong": rw,
             },
         }
-        lines.append(
+        table_rows.append(
             f"| {model} | {100*text.mean():.2f}% [{100*text_low:.2f}, {100*text_high:.2f}] | "
             f"{100*ite.mean():.2f}% | {100*delta:+.2f} pp [{100*low:+.2f}, {100*high:+.2f}] |"
         )
-        lines += [
+        note_lines += [
             "",
             f"- {model}: valid/nonconforming={valid}/{len(target_ids)-valid}; text-only→ITE wrong→right={wr}, right→wrong={rw}.",
             f"- {model}: target-level correctness is retained in `scores.csv` (and `statistics.json` lists the text-only-correct target IDs).",
         ]
+
+    lines += table_rows + [""] + note_lines
 
     root = text_only_root(config)
     stats_path = root / "statistics.json"

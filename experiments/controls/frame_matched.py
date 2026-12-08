@@ -724,6 +724,8 @@ def analyze_frame_matched(config: Mapping[str, Any], *, require_all: bool = Fals
         "| Model | ITE | Frame-matched ITE | CTX1 | FM-ITE (95% BCa CI) | CTX1-FM (95% BCa CI) |",
         "|---|---:|---:|---:|---:|---:|",
     ]
+    table_rows: list[str] = []
+    note_lines: list[str] = []
 
     for model in complete:
         ite = np.asarray([int(main_lookup[(model, tid, "ITE")]["correct"]) for tid in target_ids], dtype=float)
@@ -765,12 +767,12 @@ def analyze_frame_matched(config: Mapping[str, Any], *, require_all: bool = Fals
             },
             "response_validity": validity,
         }
-        lines.append(
+        table_rows.append(
             f"| {model} | {100*ite.mean():.2f}% | {100*fm.mean():.2f}% | {100*ctx1.mean():.2f}% | "
             f"{100*fm_delta:+.2f} pp [{100*fm_low:+.2f}, {100*fm_high:+.2f}] | "
             f"{100*ctx_delta:+.2f} pp [{100*ctx_low:+.2f}, {100*ctx_high:+.2f}] |"
         )
-        lines += [
+        note_lines += [
             "",
             f"- {model}: ITE→frame-matched wrong→right={ite_to_fm[0]}, right→wrong={ite_to_fm[1]}; "
             f"frame-matched→CTX1 wrong→right={fm_to_ctx1[0]}, right→wrong={fm_to_ctx1[1]}.",
@@ -778,6 +780,8 @@ def analyze_frame_matched(config: Mapping[str, Any], *, require_all: bool = Fals
             f"frame-matched {validity[CONDITION]['valid']}/{validity[CONDITION]['nonconforming']}, "
             f"CTX1 {validity['CTX1']['valid']}/{validity['CTX1']['nonconforming']}.",
         ]
+
+    lines += table_rows + [""] + note_lines
 
     root = frame_matched_root(config)
     stats_path = root / "statistics.json"
