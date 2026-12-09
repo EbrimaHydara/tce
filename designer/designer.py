@@ -334,7 +334,7 @@ def _draw_conditions(
         y + h - header_h,
         w,
         header_h,
-        "Experimental Conditions (Temporal Context Expansion)",
+        "Primary Conditions (Cumulative Context Expansion)",
         colors["navy"],
         colors["white"],
     )
@@ -603,7 +603,7 @@ def build_tce_method_diagram(
     banner_y = page_height - margin - banner_h
     c.setFillColor(colors["navy"])
     c.roundRect(margin, banner_y, inner_w, banner_h, 5, fill=1, stroke=0)
-    title = "TCE Protocol: Progressive Video Temporal Context"
+    title = "TCE Protocol: Cumulative Same-Video Context"
     size = _fit_text(c, title, font="Helvetica-Bold", max_size=9.3, min_size=7.8, max_width=inner_w - 16)
     c.setFillColor(colors["white"])
     c.setFont("Helvetica-Bold", size)
