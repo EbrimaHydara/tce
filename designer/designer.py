@@ -533,7 +533,7 @@ def _draw_task_and_vlms(
     c.roundRect(result_x, result_y, result_w, result_h, 4, fill=1, stroke=1)
     c.setFillColor(colors["navy"])
     c.setFont("Helvetica-Bold", 6.5)
-    c.drawCentredString(x + w / 2, result_y + 5.6, "Event-Profile Judgment (A / B / C)")
+    c.drawCentredString(x + w / 2, result_y + 5.6, "Target-Event Judgment (A / B / C)")
 
 
 def build_tce_method_diagram(
